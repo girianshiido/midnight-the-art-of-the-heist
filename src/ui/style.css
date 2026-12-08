@@ -345,6 +345,13 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
   .action svg { width: 16px; height: 16px; }
 }
 
+@media (max-width: 549px) and (max-height: 590px) {
+  :root { --board-size: min(calc(100vw - 42px), max(220px, calc(100svh - 300px))); }
+  .masthead { min-height: 54px; }
+  .table { margin-top: 7px; }
+  .turn-panel { padding-top: 6px; }
+}
+
 @media (min-width: 620px) and (max-width: 799px) and (min-height: 610px) {
   .table { width: min(100%, 755px); grid-template-columns: minmax(0, 1fr) minmax(170px, .39fr); gap: 12px 19px; margin-top: 20px; }
   .mission { grid-column: 1 / -1; }
