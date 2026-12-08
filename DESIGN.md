@@ -27,3 +27,11 @@ The Hideout is the entry point. An expedition uses a random 32-bit seed and thre
 The service exit offers extraction or descent. Descent preserves the current alarm, unbanked loot and remaining charges. Extraction updates the permanent vault and clears the active run in the same save. Capture discards that run alone. The room campaign has its own saved state and records. Saves remain local to the browser.
 
 Smoke Veil hides the Ghost through the following action, making the two-tile Blink useful through a watched lane. It cannot stop contact. The Clockwork Decoy consumes a turn and holds and reverses the guard for that resolution, delaying the cycle by one step. All three gadgets are single-use per expedition.
+
+## Helix Bank
+
+Helix runs use the same haul-and-extraction rules over three new authored templates. The glass atrium teaches the camera sweep, the relay chamber adds a stationary scanning guard and a pulsed laser, and the ARGUS Vault combines multiple synchronized circuits. Bank layouts inherit the museum’s seed transforms and clean-route validation. The solver includes camera and laser turns and the relay state in its search key.
+
+Camera sweeps are violet with dotted outlines. Active laser tiles have a cyan outline and bar. All previews indicate the next resolution. Guards, cameras and lasers add two alarm per exposed turn in total. Smoke blocks visual detection only. The Switch trades the decoy for a Pulse Key that temporarily disables electronics. Blink pairs with either smoke or the key according to the hazard. The relay can be cut from its tile and permanently disables electronics on that floor while guard movement continues.
+
+Clean Circuit is a fixed single-floor contract. Both relics are required, one detection ends the attempt, and neither gear nor relay is available. The Hideout tracks completed ARGUS extractions and successful contracts.

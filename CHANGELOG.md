@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — Helix Bank
+
+- A second heist site with three seeded floors, rotating cameras, timed lasers, relays, and the ARGUS Vault.
+- The Switch joins the Ghost as a separate loadout, with the Pulse Key in place of the Clockwork Decoy.
+- Clean Circuit challenges the player to take both relics and extract with zero alarm and a sealed kit.
+- Helix adds six collectible relics and distinct board art, electronic warnings, and audio cues. Existing campaigns, collections, and expedition saves migrate.
+
 ## 0.2.0 — Museum expeditions
 
 - The Hideout opens three-floor expeditions, the permanent relic collection, and Room Records for the original campaign.

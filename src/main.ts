@@ -1,11 +1,11 @@
 import './ui/style.css';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, currentGuard, nextGuard, hasTarget, sight, startRoom, takeTurn, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, currentGuard, nextGuard, hasTarget, sight, electronicSight, startRoom, takeTurn, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
-import { FLOOR_COUNT, canDescend, descend, priorHaul, roomForFloor, secureExpedition, startExpedition } from './core/expedition';
-import { collectionPanel, expeditionResult, gearPanel, hideoutPanel } from './ui/expedition';
+import { canDescend, descend, floorsFor, priorHaul, roomForFloor, secureExpedition, startExpedition, type Operative, type Site } from './core/expedition';
+import { collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel } from './ui/expedition';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
 import { load, persist, unlockIndex } from './persistence/save';
@@ -33,7 +33,7 @@ const save = load();
 let roomIndex = rooms.findIndex(room => room.id === save.roomId);
 const activeRun = () => save.mode === 'expedition' ? save.expedition : undefined;
 const loadedRun = activeRun();
-let room = loadedRun ? roomForFloor(loadedRun.seed, loadedRun.floor) : rooms[roomIndex];
+let room = loadedRun ? roomForFloor(loadedRun.seed, loadedRun.floor, loadedRun.site) : rooms[roomIndex];
 let state = loadedRun?.state ?? save.state ?? startRoom(room);
 let haul = loadedRun ? priorHaul(loadedRun) : [];
 let blinkArmed = false;
@@ -86,7 +86,7 @@ function enterScene() {
   tileFocusAfterDialog = false;
   const run = activeRun();
   haul = run ? priorHaul(run) : [];
-  const prompt = run ? 'Take the prime target. Gear holds three single-use gadgets.' : 'Tap a neighboring tile. Stripes show the guard’s next sightline.';
+  const prompt = run ? room.security?.length ? 'Violet squares show cameras. Cyan lines show live lasers.' : 'Take the prime target. Gear holds three single-use gadgets.' : 'Tap a neighboring tile. Stripes show the guard’s next sightline.';
   update(false, state.turn ? message([], { type: 'move', direction: 'north' }) : prompt);
   saveNow();
 }
@@ -99,11 +99,11 @@ function setRoom(index: number, resume = false) {
   enterScene();
 }
 
-function enterExpedition() {
-  const run = save.expedition ?? startExpedition(crypto.getRandomValues(new Uint32Array(1))[0]);
+function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost') {
+  const run = save.expedition ?? startExpedition(crypto.getRandomValues(new Uint32Array(1))[0], site, operative);
   save.expedition = run;
   save.mode = 'expedition';
-  room = roomForFloor(run.seed, run.floor);
+  room = roomForFloor(run.seed, run.floor, run.site);
   state = run.state;
   enterScene();
   if (state.status !== 'playing') showResult();
@@ -143,7 +143,13 @@ function update(animate: boolean, signal: string) {
   const run = activeRun();
   const guard = currentGuard(room, state);
   const next = nextGuard(room, state);
-  const danger = (state.kit?.smoke ?? 0) > 1 ? [] : sight(room, next);
+  const veiled = (state.kit?.smoke ?? 0) > 1;
+  const blackout = Boolean(state.relayOff || (state.kit?.jam ?? 0) > 1);
+  const danger = veiled ? [] : sight(room, next);
+  const beams = electronicSight(room, state.turn + 1, blackout);
+  if (veiled) beams.camera = [];
+  const bank = Boolean(run && run.site && run.site !== 'museum');
+  const limit = room.alarmLimit ?? ALARM_LIMIT;
   const type = blinkArmed ? 'blink' : 'move';
   const moves = DIRECTIONS.flatMap(direction => {
     const tile = destination(room, state, { type, direction });
@@ -154,21 +160,31 @@ function update(animate: boolean, signal: string) {
   const target = room.treasures.find(item => item.target)!;
   const ready = hasTarget(room, state);
 
+  document.body.dataset.site = bank ? 'helix' : 'museum';
+  element('site-label').textContent = bank ? 'Helix Bank' : 'Imperial Museum';
+  element('camera-legend').hidden = !room.security?.some(device => device.kind === 'camera');
+  element('laser-legend').hidden = !room.security?.some(device => device.kind === 'laser');
   element('room-title').textContent = room.name;
-  element('room-number').textContent = run ? `Floor ${run.floor + 1} of ${FLOOR_COUNT}` : `Room ${roomIndex + 1} of ${rooms.length}`;
+  element('room-number').textContent = run ? run.site === 'contract' ? 'Contract' : `Floor ${run.floor + 1} of ${floorsFor(run.site)}` : `Room ${roomIndex + 1} of ${rooms.length}`;
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
-  element('briefing').textContent = run ? `Take ${target.name} and reach the service exit. Guard sight: ${room.sightRange ?? 2} tiles.` : room.briefing;
+  element('briefing').textContent = run ? room.allLoot ? 'Take both relics. One detection ends the contract.'
+    : `Take ${target.name} and reach the service exit.` : room.briefing;
   element('wing').textContent = room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}`;
   element('par').textContent = String(room.par);
-  element('target').textContent = target.name;
+  element('target').textContent = room.allLoot ? `Both relics (${bag.length}/${room.treasures.length})` : target.name;
   element('target-state').textContent = ready ? 'Exit open' : 'Exit locked';
   element('target-state').classList.toggle('is-open', ready);
   alarm.setAttribute('aria-valuenow', String(state.alarm));
-  element('alarm-value').textContent = `${state.alarm} / ${ALARM_LIMIT}`;
-  Array.from(alarm.children).forEach((segment, i) => segment.classList.toggle('lit', i < state.alarm));
+  alarm.setAttribute('aria-valuemax', String(limit));
+  alarm.style.gridTemplateColumns = `repeat(${limit}, 1fr)`;
+  element('alarm-value').textContent = `${state.alarm} / ${limit}`;
+  Array.from(alarm.children).forEach((segment, i) => {
+    (segment as HTMLElement).hidden = i >= limit;
+    segment.classList.toggle('lit', i < state.alarm);
+  });
   element('signal').textContent = signal;
   element('signal').classList.toggle('warning', signal.startsWith('Spotted') || state.status === 'captured');
   const value = number.format(totalHaul(bag));
@@ -188,10 +204,16 @@ function update(animate: boolean, signal: string) {
     if (room.walls.includes(tile)) labels.push('stone pillar');
     if (state.player === tile) labels.push('your position');
     if (room.exit === tile) labels.push(ready ? 'exit open' : 'exit locked');
-    if (treasure) labels.push(treasure.name, treasure.target ? 'prime target' : 'bonus treasure');
+    if (treasure) labels.push(treasure.name, room.allLoot ? 'required relic' : treasure.target ? 'prime target' : 'bonus treasure');
     if (guard.tile === tile) labels.push(`guard facing ${guard.facing}`);
     if (next.tile === tile && state.status === 'playing') labels.push(`guard ends next turn here, facing ${next.facing}`);
     if (danger.includes(tile) && state.status === 'playing') labels.push('spotted here next turn');
+    if (state.status === 'playing' && beams.camera.includes(tile)) labels.push('camera sweep next turn');
+    if (state.status === 'playing' && beams.laser.includes(tile)) labels.push('live laser next turn');
+    if (room.relay === tile) labels.push(state.relayOff ? 'relay disabled' : 'security relay');
+    for (const device of room.security ?? []) {
+      if (device.tile === tile) labels.push(device.kind === 'camera' ? 'camera mount' : 'laser emitter');
+    }
     const move = moves.includes(tile);
     if (move) labels.push(blinkArmed ? 'blink here' : 'move here');
     button.setAttribute('aria-label', labels.join(', '));
@@ -208,19 +230,26 @@ function update(animate: boolean, signal: string) {
   sound.setAttribute('aria-pressed', String(save.settings.sound));
   document.documentElement.classList.toggle('still', reduced.matches || !save.settings.motion);
 
-  board.update(room, run ? run.floor + 2 : roomIndex, { state, guard, next, danger, moves, blinking: blinkArmed }, animate && !reduced.matches && save.settings.motion);
+  board.update(room, run ? run.floor + 2 : roomIndex, {
+    state, guard, next, danger, moves, beams, blackout, bank, operative: run?.operative, blinking: blinkArmed,
+  }, animate && !reduced.matches && save.settings.motion);
 }
 
 function message(events: readonly TurnEvent[], action: Action): string {
-  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : 'The alarm reached its limit.';
+  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : room.allLoot ? 'The contract required zero alarm.' : 'The alarm reached its limit.';
   if (state.status === 'escaped') return 'You slipped out with the loot.';
+  if (events.some(event => event.type === 'laser')) return 'Laser tripped. Alarm increased by two.';
+  if (events.some(event => event.type === 'camera')) return 'Camera spotted you. Alarm increased by two.';
   if (events.some(event => event.type === 'seen')) return 'Spotted. Alarm increased by two.';
-  if (events.some(event => event.type === 'opened')) return 'Prime target taken. The exit is open.';
-  if (events.some(event => event.type === 'locked')) return 'The exit opens once you have the prime target.';
+  if (events.some(event => event.type === 'opened')) return room.allLoot ? 'Both relics secured. The exit is open.' : 'Prime target taken. The exit is open.';
+  if (events.some(event => event.type === 'locked')) return room.allLoot ? 'The exit opens once both relics are in your bag.' : 'The exit opens once you have the prime target.';
   const loot = events.find(event => event.type === 'loot');
   if (loot) return `${loot.treasure.name} collected.`;
   if (action.type === 'smoke') return 'Veiled now and through your next action.';
   if (action.type === 'decoy') return 'The guard held position and turned around.';
+  if (action.type === 'jam') return 'Electronics blacked out through your next action.';
+  if (action.type === 'relay') return 'Relay cut. Cameras and lasers are offline on this floor.';
+  if (state.player === room.relay && !state.relayOff) return 'Relay within reach. Open Gear to cut the circuit.';
   if ((state.kit?.smoke ?? 0) > 0) return 'Smoke covered that action. The veil has lifted.';
   if (action.type === 'blink') return 'Blink landed. Read the next patrol step.';
   if (activeRun()?.floor === 0 && state.turn === 1) return 'Gear opens your kit. Take the prime target to unlock the exit.';
@@ -258,7 +287,7 @@ function showDialog(content: string) {
 function showResult() {
   const run = activeRun();
   if (run) {
-    const next = canDescend(run) ? roomForFloor(run.seed, run.floor + 1) : undefined;
+    const next = canDescend(run) ? roomForFloor(run.seed, run.floor + 1, run.site) : undefined;
     showDialog(expeditionResult(run, totalHaul(), next));
     element('descend')?.addEventListener('click', () => {
       save.expedition = descend(run);
@@ -336,7 +365,26 @@ function roomSelect() {
 function showHideout(notice = '') {
   window.clearTimeout(resultTimer);
   showDialog(hideoutPanel(save.profile, save.expedition, notice));
-  element('start-expedition').addEventListener('click', enterExpedition);
+  element('start-expedition').addEventListener('click', () => enterExpedition());
+  element('select-helix')?.addEventListener('click', () => {
+    showDialog(helixPanel(save.profile));
+    element('choose-switch').addEventListener('click', () => enterExpedition('helix', 'switch'));
+    element('choose-ghost').addEventListener('click', () => enterExpedition('helix'));
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
+  element('select-contract')?.addEventListener('click', () => {
+    showDialog(contractPanel(save.profile));
+    element('start-contract').addEventListener('click', () => enterExpedition('contract'));
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
+  element('abandon-expedition')?.addEventListener('click', () => {
+    showDialog(`<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Abandon expedition?</h2>
+      <p>The current route and unsecured loot will be lost.</p>
+      <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button" autofocus>Keep expedition</button>
+      <button class="action primary" id="confirm-abandon" type="button">Abandon</button></div>`);
+    element('back-hideout').addEventListener('click', () => showHideout());
+    element('confirm-abandon').addEventListener('click', () => finishExpedition('Expedition abandoned. Your secured haul is intact.'));
+  });
   element('show-records').addEventListener('click', roomSelect);
   element('show-collection').addEventListener('click', () => {
     showDialog(collectionPanel(save.profile));
@@ -360,17 +408,15 @@ function toggleGear() {
     return;
   }
   showDialog(gearPanel(room, run));
-  dialogContent.querySelector<HTMLButtonElement>('[data-gadget="smoke"]')!.addEventListener('click', () => {
-    dialog.close();
-    lockedUntil = 0;
-    act({ type: 'smoke' });
-  });
-  dialogContent.querySelector<HTMLButtonElement>('[data-gadget="decoy"]')!.addEventListener('click', () => {
-    dialog.close();
-    lockedUntil = 0;
-    act({ type: 'decoy' });
-  });
-  const blink = dialogContent.querySelector<HTMLButtonElement>('[data-gadget="blink"]')!;
+  for (const type of ['smoke', 'decoy', 'jam', 'relay'] as const) {
+    dialogContent.querySelector<HTMLButtonElement>(`[data-gadget="${type}"]`)?.addEventListener('click', () => {
+      dialog.close();
+      lockedUntil = 0;
+      act({ type });
+    });
+  }
+  const blink = dialogContent.querySelector<HTMLButtonElement>('[data-gadget="blink"]');
+  if (!blink) return;
   blink.disabled ||= !DIRECTIONS.some(direction => destination(room, state, { type: 'blink', direction }) !== undefined);
   blink.addEventListener('click', () => {
     dialog.close();
@@ -385,8 +431,9 @@ function guide() {
     <ol class="guide">
       <li><strong>Move one tile.</strong> Tap an adjacent square, or use arrows, WASD, or ZQSD. Press Space to wait.</li>
       <li><strong>Watch the patrol.</strong> The dashed box marks where the guard will stand. Stripes show the tiles the guard will see. Pillars block sight.</li>
-      <li><strong>Take the prime target and escape.</strong> Step onto treasure to lift it. Bonus items are optional. Ending a turn on the guard’s tile or reaching eight alarm ends the room.</li>
+      <li><strong>Take the prime target and escape.</strong> Step onto treasure to lift it. Bonus items are optional. Ending a turn on the guard’s tile or reaching ${room.alarmLimit ?? ALARM_LIMIT} alarm ends the room.</li>
     </ol>
+    ${room.security?.length ? '<p class="security-guide">Violet marks show the next camera sweep. Cyan lines show lasers. Smoke hides you from sight. The Pulse Key and relay shut down electronics.</p>' : ''}
     <div class="settings">
       <label><input id="music" type="checkbox" ${save.settings.music ? 'checked' : ''}> Music when sound is on</label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
@@ -445,7 +492,7 @@ window.addEventListener('keydown', event => {
   }
 });
 update(false, state.turn ? message([], { type: 'move', direction: 'north' })
-  : loadedRun ? 'Take the prime target. Gear holds three single-use gadgets.'
+  : loadedRun ? room.security?.length ? 'Violet squares show cameras. Cyan lines show live lasers.' : 'Take the prime target. Gear holds three single-use gadgets.'
   : 'Tap a neighboring tile. Stripes show the guard’s next sightline.');
 if (state.status !== 'playing') {
   tileFocusAfterDialog = true;

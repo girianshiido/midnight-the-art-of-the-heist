@@ -16,6 +16,14 @@ Open **Hideout** to start a three-floor expedition or resume a suspended one. Ex
 
 Use **Gear** to deploy Smoke Veil, Clockwork Decoy, or Blink. Each has one charge per expedition. **Room Records** opens the original campaign and its mastery challenges. The save migrates existing room records and settings automatically.
 
+## Helix Bank and contracts
+
+Select **Helix Bank** in the Hideout and choose the Ghost or the Switch. Violet dotted squares forecast camera sight, and cyan outlines forecast live lasers. The Switch carries the Pulse Key in place of the decoy. When standing on a relay, use **Gear → Cut the relay** to disable that floor’s electronics. The third floor is the ARGUS Vault.
+
+**Clean Circuit** is a one-floor contract that requires both relics, zero alarm, and a sealed kit.
+
+The museum and Helix backdrops are original generated illustrations for MIDNIGHT. The board, security effects, icons, and sound cues are built in code.
+
 ## Development
 
 Requires Node.js 22.18 or newer.

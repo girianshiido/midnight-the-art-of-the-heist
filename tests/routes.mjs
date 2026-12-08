@@ -1,5 +1,5 @@
-import { DIRECTIONS, collected, startRoom, takeTurn } from '../src/core/engine.ts';
-const actions = [...DIRECTIONS.map(direction => ({ type: 'move', direction })), { type: 'wait' }];
+import { DIRECTIONS, collected, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
+const actions = [...DIRECTIONS.map(direction => ({ type: 'move', direction })), { type: 'wait' }, { type: 'relay' }];
 
 export function cleanRoute(entry, all = true) {
   const initial = startRoom(entry);
@@ -15,7 +15,7 @@ export function cleanRoute(entry, all = true) {
         if (!all || collected(entry, result).length === entry.treasures.length) return next;
         continue;
       }
-      const signature = [result.player, result.turn % entry.patrol.length, result.carried].join(':');
+      const signature = [result.player, turnPhase(entry, result.turn), result.carried, Number(Boolean(result.relayOff))].join(':');
       if (visited.has(signature)) continue;
       visited.add(signature);
       queue.push({ state: result, route: next });

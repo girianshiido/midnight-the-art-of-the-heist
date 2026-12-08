@@ -236,12 +236,95 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
+async function playHelix(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  async function playRoute(page, entry) {
+    const route = cleanRoute(entry);
+    assert.ok(route, 'clean route: ' + entry.name);
+    for (const action of route) {
+      if (action.type === 'wait') await button(page, 'Wait a turn').tap();
+      else if (action.type === 'relay') {
+        await button(page, 'Gear').tap();
+        await page.locator('[data-gadget="relay"]').tap();
+      } else await page.keyboard.press(keys[action.direction]);
+      await page.waitForTimeout(130);
+    }
+    await button(page, 'Extract').waitFor();
+  }
+  try {
+    await context.addInitScript(() => {
+      if (localStorage.getItem('midnight:imperial-museum')) return;
+      localStorage.setItem('midnight:imperial-museum', JSON.stringify({
+        version: 2, roomId: 'sapphire', mode: 'campaign', records: {},
+        settings: { sound: false, music: false, motion: false },
+        profile: { bank: 1200, escapes: 1, collection: { 'Star of Orsay': 1 } },
+      }));
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Helix Bank').tap();
+    await page.getByRole('button', { name: /^The Switch/ }).tap();
+    assert.equal(await page.locator('body').getAttribute('data-site'), 'helix');
+    assert.equal(await page.locator('#site-label').textContent(), 'Helix Bank');
+    assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+    await button(page, 'Gear').tap();
+    assert.ok(await page.locator('[data-gadget="jam"]').isEnabled());
+    assert.equal(await page.locator('[data-gadget="decoy"]').count(), 0);
+    await button(page, 'Close').tap();
+
+    const starting = await save(page);
+    assert.equal(starting.version, 3);
+    assert.equal(starting.profile.bank, 1200);
+    assert.equal(starting.profile.collection['Star of Orsay'], 1);
+    assert.equal(starting.expedition.operative, 'switch');
+    for (let floor = 0; floor < 3; floor++) {
+      const current = (await save(page)).expedition;
+      const room = roomForFloor(current.seed, floor, 'helix');
+      assert.equal(await page.locator('h1').textContent(), room.name);
+      if (floor === 1) {
+        assert.ok(await page.getByRole('button', { name: /live laser next turn/ }).count() > 0);
+        await page.reload();
+        await page.getByRole('heading', { name: room.name, exact: true }).waitFor();
+        assert.equal((await save(page)).expedition.operative, 'switch');
+      }
+      await playRoute(page, room);
+      if (floor < 2) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    const profile = (await save(page)).profile;
+    assert.equal(profile.helixClears, 1);
+    assert.equal(profile.collection['ARGUS Heart'], 1);
+
+    await button(page, 'Clean Circuit').tap();
+    await button(page, 'Start contract').tap();
+    assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
+    await button(page, 'Gear').tap();
+    assert.equal(await page.locator('[data-gadget]').count(), 0);
+    await button(page, 'Close').tap();
+    const contract = (await save(page)).expedition;
+    await playRoute(page, roomForFloor(contract.seed, 0, 'contract'));
+    assert.equal(await button(page, 'Go deeper').count(), 0);
+    await button(page, 'Extract').tap();
+    const secured = (await save(page)).profile;
+    assert.equal(secured.contractClears, 1);
+    assert.equal(secured.collection['Helix Cipher'], 2);
+    console.log('Legacy save, Helix security previews and loadout, ARGUS vault, and Clean Circuit extraction verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
     await layout(engine, 'Chromium');
     await play(engine);
     await playExpedition(engine);
+    await playHelix(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {

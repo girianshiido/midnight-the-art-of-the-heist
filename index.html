@@ -27,7 +27,7 @@
 
   <main class="table">
     <section class="mission" aria-labelledby="room-title">
-      <p class="eyebrow"><span class="sunburst" aria-hidden="true"></span> Imperial Museum <span class="divider" aria-hidden="true">/</span> <span id="room-number"></span></p>
+      <p class="eyebrow"><span class="sunburst" aria-hidden="true"></span> <span id="site-label">Imperial Museum</span> <span class="divider" aria-hidden="true">/</span> <span id="room-number"></span></p>
       <h1 id="room-title"></h1>
       <p id="briefing" class="briefing"></p>
       <div class="objective">
@@ -75,6 +75,8 @@
           <li><i class="swatch move" aria-hidden="true"></i><span>Available move</span></li>
           <li><i class="swatch path" aria-hidden="true"></i><span>Guard’s next position</span></li>
           <li><i class="swatch danger" aria-hidden="true"></i><span>Next turn’s sightline</span></li>
+          <li id="camera-legend" hidden><i class="swatch camera" aria-hidden="true"></i><span>Camera sweep</span></li>
+          <li id="laser-legend" hidden><i class="swatch laser" aria-hidden="true"></i><span>Live laser next turn</span></li>
         </ul>
         <p class="key-tip"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move <kbd>Space</kbd> Wait</p>
       </div>

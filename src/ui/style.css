@@ -1,6 +1,7 @@
 :root {
   color-scheme: dark;
   --night: #0b121a;
+  --scene-image: url('./imperial-museum.webp');
   --deep: #111b26;
   --metal: #b99c6b;
   --gold: #efcf97;
@@ -26,9 +27,19 @@ body {
   background:
     linear-gradient(180deg, #090e16aa 0%, #0b121a17 32%, #0b121ac4 77%, #0b121a 100%),
     radial-gradient(ellipse at 50% 40%, #0b182418, #0b121add 84%),
-    url('./imperial-museum.webp') center 35% / cover no-repeat;
+    var(--scene-image) center 35% / cover no-repeat;
   overscroll-behavior-y: contain;
 }
+body[data-site='helix'] {
+  --scene-image: url('./helix-bank.webp');
+  --line: #70a29963;
+  --gold: #eed5a3;
+}
+.swatch.camera { border: 2px dotted #e0b0ff; background: #895bb858; }
+.swatch.laser { border: 1px solid #8fe8ff; background: linear-gradient(0deg, #33718f 32%, #8fe8ff 32% 45%, #33718f 45%); }
+.operative-marker { width: 14px; height: 14px; border: 1px solid #a9f3e5; transform: rotate(45deg); }
+.switch-marker { border-color: #9bccff; background: #25375c; border-radius: 35% 12%; }
+.security-guide { margin-top: 12px; }
 button, input { font: inherit; }
 button {
   background: none;
