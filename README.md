@@ -24,6 +24,12 @@ Select **Helix Bank** in the Hideout and choose the Ghost or the Switch. Violet 
 
 The museum and Helix backdrops are original generated illustrations for MIDNIGHT. The board, security effects, icons, and sound cues are built in code.
 
+## Daily challenges and Night Shift
+
+**Daily Heist** shares a deterministic floor for the UTC date. Take every relic without detection, gear, or relays. The first extraction banks the haul. Replays can improve the personal turn record. A started run keeps its original date through midnight.
+
+**Night Shift** alternates museum and bank floors and keeps the alarm and remaining gear across floors. Depth ranks first, followed by haul at the same depth. Extract to record the result. **Heist Records** shows both modes on the current device. In **Collection**, select a secured relic to display it in the Hideout.
+
 ## Development
 
 Requires Node.js 22.18 or newer.

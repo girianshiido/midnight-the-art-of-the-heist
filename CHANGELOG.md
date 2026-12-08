@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Daily Heist and Night Shift
+
+- Daily Heist offers a deterministic UTC challenge with a sealed kit, full-loot objective, and one detection limit. Replays improve the local turn record. The first successful extraction each day pays the haul.
+- Night Shift alternates museum and bank floors with escalating layouts. Extract to bank the haul and set a depth record. Alarm and gadget charges persist between floors.
+- The collection groups relics by site and lets the player display a favorite in the Hideout. Heist Records shows daily bests and the deepest secured Night Shift.
+- Save version 4 preserves earlier campaigns, collections, and expeditions.
+
 ## 0.3.0 — Helix Bank
 
 - A second heist site with three seeded floors, rotating cameras, timed lasers, relays, and the ARGUS Vault.

@@ -35,3 +35,9 @@ Helix runs use the same haul-and-extraction rules over three new authored templa
 Camera sweeps are violet with dotted outlines. Active laser tiles have a cyan outline and bar. All previews indicate the next resolution. Guards, cameras and lasers add two alarm per exposed turn in total. Smoke blocks visual detection only. The Switch trades the decoy for a Pulse Key that temporarily disables electronics. Blink pairs with either smoke or the key according to the hazard. The relay can be cut from its tile and permanently disables electronics on that floor while guard movement continues.
 
 Clean Circuit is a fixed single-floor contract. Both relics are required, one detection ends the attempt, and neither gear nor relay is available. The Hideout tracks completed ARGUS extractions and successful contracts.
+
+## Daily Heist and Night Shift
+
+The UTC day keys a deterministic floor through the seeded generator. The daily solver checks the floor with sealed relays and the player must extract every relic without raising the alarm. The best successful turn count is stored by UTC date. The first extraction pays the haul, and further attempts compete for turns. A saved attempt stays on its original date.
+
+Night Shift alternates museum and Helix floors with escalating templates, including ARGUS circuits. The reserve of gear and the alarm carry across floors. The engine requires a clean route on every generated floor, so saving gadgets is possible. Unsecured loot is summarized by relic name and value rather than regenerating every earlier floor. The extracted depth is the primary record and haul breaks ties. The Hideout puts one secured relic on display. Records and displays are local to the same browser save.

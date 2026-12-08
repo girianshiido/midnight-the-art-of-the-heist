@@ -1,11 +1,11 @@
 import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine';
 import { rooms } from '../content/rooms';
-import { SITES, MAX_CHARGES, floorsFor, relics, roomForFloor, type Expedition, type Profile } from '../core/expedition';
+import { SITES, MAX_CHARGES, dailySeed, floorsFor, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
 
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 3;
+  version: 4;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -43,28 +43,46 @@ function validState(state: GameState | undefined, room: Room, expedition = false
     && typeof kit.turned === 'boolean' && (!kit.turned || kit.delay > 0);
 }
 
+function validEscrow(escrow: Haul | undefined, floors: number): boolean {
+  if (!floors) return escrow === undefined;
+  if (!escrow || !integer(escrow.value, 1) || !escrow.relics || Array.isArray(escrow.relics)) return false;
+  let count = 0;
+  for (const [name, copies] of Object.entries(escrow.relics)) {
+    if (!relics.some(item => item.name === name) || !integer(copies, 1, floors)) return false;
+    count += copies;
+  }
+  return count >= floors && count <= 3 * floors;
+}
+
 function validExpedition(run: Expedition | undefined): run is Expedition {
   if (!run || (run.site !== undefined && !SITES.includes(run.site))
     || (run.operative !== undefined && run.operative !== 'ghost' && run.operative !== 'switch')
     || !integer(run.seed, 0, 0xffffffff) || !integer(run.floor, 0, floorsFor(run.site) - 1)
-    || !Array.isArray(run.masks) || run.masks.length !== run.floor) return false;
-  return run.masks.every((carried, floor) => {
+    || !Array.isArray(run.masks)) return false;
+
+  if (run.site === 'daily' ? !validDay(run.day) || run.seed !== dailySeed(run.day) : run.day !== undefined) return false;
+  if (run.site === 'endless') {
+    if (run.masks.length || !validEscrow(run.escrow, run.floor)) return false;
+  } else if (run.masks.length !== run.floor || run.escrow !== undefined || !run.masks.every((carried, floor) => {
     const room = roomForFloor(run.seed, floor, run.site);
     return integer(carried, 0, 2 ** room.treasures.length - 1)
       && room.treasures.some((item, index) => item.target && (carried & (1 << index)));
-  }) && validState(run.state, roomForFloor(run.seed, run.floor, run.site), true);
+  })) return false;
+
+  if (!validState(run.state, roomForFloor(run.seed, run.floor, run.site), true)) return false;
+  return !sealedKit(run.site) || GADGETS.every(gadget => !run.state.kit?.charges[gadget]);
 }
 
 export function load(): Save {
   const empty: Save = {
-    version: 3, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 4, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (value.version !== 1 && value.version !== 2 && value.version !== 3) return empty;
+    if (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -86,6 +104,14 @@ export function load(): Save {
       for (const { name } of relics) {
         const copies = value.profile?.collection?.[name];
         if (integer(copies, 1)) empty.profile.collection[name] = copies;
+      }
+      const featured = value.profile?.featured;
+      if (typeof featured === 'string' && Object.hasOwn(empty.profile.collection, featured)) empty.profile.featured = featured;
+      const best = value.profile?.bestShift;
+      if (best && integer(best.floors, 1) && integer(best.loot, 1)) empty.profile.bestShift = best;
+      for (const [day, turns] of Object.entries(value.profile?.dailyBests ?? {})) {
+        if (!validDay(day) || !integer(turns, 1)) continue;
+        (empty.profile.dailyBests ??= {})[day] = turns;
       }
       if (validExpedition(value.expedition)) {
         empty.expedition = value.expedition;

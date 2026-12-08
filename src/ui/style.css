@@ -419,3 +419,28 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
 @media (max-width: 799px) {
   #restart[data-armed] .action-icon { display: none; }
 }
+
+.featured-relic {
+  display: flex; align-items: center; gap: 12px;
+  margin: 12px 0; padding: 10px 12px; border: 1px solid var(--line);
+  background: linear-gradient(110deg, #393122, #111b2666 76%);
+}
+.featured-relic strong { display: block; }
+.relic-display {
+  --relic: #b6e4ff;
+  flex: 0 0 28px; height: 28px; margin: 3px;
+  transform: rotate(45deg); border: 2px solid #f7e4b7;
+  background: linear-gradient(135deg, #fff4d9, var(--relic) 50%, #363342 51%, var(--relic));
+  box-shadow: 0 0 12px #f4d19744;
+}
+.relic-display[data-kind='ruby'] { --relic: #e35979; }
+.relic-display[data-kind='scarab'], .relic-display[data-kind='idol'] { --relic: #91c9a0; }
+.relic-display[data-kind='mask'], .relic-display[data-kind='cameo'] { --relic: #d7ad72; }
+.vault-gallery, .replay-records { margin-top: 16px; }
+.vault-gallery h3, .replay-records h3 { margin: 0 0 6px; font-size: 15px; color: var(--gold); }
+.vault-list li { align-items: center; }
+.vault-list button { padding: 4px 8px; }
+.vault-list button[aria-pressed='true'] { border-color: var(--gold); color: var(--gold); }
+.replay-detail { margin-top: 10px; }
+.daily-records { margin: 0; padding: 0; list-style: none; }
+.daily-records li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }

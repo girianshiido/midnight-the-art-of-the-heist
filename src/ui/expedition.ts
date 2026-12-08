@@ -1,5 +1,8 @@
 import { ALARM_LIMIT, GADGETS, nextGuard, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, floorsFor, relics, siteName, type Expedition, type Profile } from '../core/expedition';
+import { MAX_RELICS, floorLabel, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
+import { rooms } from '../content/rooms';
+import { helix } from '../content/helix';
+import { featuredRelic } from './replay';
 
 const number = new Intl.NumberFormat('en');
 
@@ -19,12 +22,14 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
       <div><span class="field-label">Relics</span><strong>${count} / ${MAX_RELICS}</strong></div>
       <div><span class="field-label">Extractions</span><strong>${profile.escapes}</strong></div>
     </div>
-    <p>${run ? `${siteName(run.site)} is saved on floor ${run.floor + 1} of ${floorsFor(run.site)}.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
+    ${featuredRelic(profile)}
+    <p>${run ? `${run.site === 'daily' ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
-      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
+      <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
       ${run ? '<button class="action subtle" id="abandon-expedition" type="button">Abandon expedition</button>' : ''}
     </div>`;
 }
@@ -49,10 +54,14 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    <ul class="vault-list">${relics.map(item => {
-      const copies = profile.collection[item.name];
-      return `<li class="${copies ? 'secured' : ''}"><i aria-hidden="true">${copies ? '◆' : '◇'}</i><span>${item.name}</span><small>${copies ? `×${copies}` : 'Unfound'}</small></li>`;
-    }).join('')}</ul>
+    ${([{ places: rooms, label: 'Imperial Museum' }, { places: helix, label: 'Helix Bank' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+      <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
+        const copies = profile.collection[item.name];
+        const shown = profile.featured === item.name;
+        return `<li class="${copies ? 'secured' : ''}"><i aria-hidden="true">${copies ? '◆' : '◇'}</i><span>${item.name}</span>
+          ${copies ? `<button class="action subtle" type="button" aria-label="Display ${item.name}" aria-pressed="${shown}" data-feature="${item.name}">${shown ? 'Displayed' : 'Display'}</button>`
+            : '<small>Unfound</small>'}</li>`;
+      }).join('')}</ul></section>`).join('')}
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button" autofocus>Back to Hideout</button></div>`;
 }
 
@@ -64,7 +73,7 @@ export function gearPanel(room: Room, run: Expedition): string {
   const { state } = run;
   const decoyStep = nextGuard(room, state, 'decoy');
   const relayReady = room.relay === state.player && !state.relayOff;
-  if (run.site === 'contract') return '<p class="eyebrow">Clean Circuit</p><h2 id="dialog-title">Gear</h2><p>The kit is sealed for this contract. Read the next security cycle and use the wait action to time each crossing.</p>';
+  if (sealedKit(run.site)) return `<p class="eyebrow">${siteName(run.site)}</p><h2 id="dialog-title">Gear</h2><p>Your kit is sealed. Read the next security cycle and use the wait action to time each crossing.</p>`;
   return `<p class="eyebrow">Expedition kit</p><h2 id="dialog-title">Gear</h2>
     <p>Each gadget has one charge per expedition.${room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
     <ul class="gear-list">${relayReady ? '<li><button type="button" data-gadget="relay"><span><strong>Cut the relay</strong><small>Spend a turn to silence cameras and lasers for the rest of this floor.</small></span></button></li>' : ''}
@@ -79,25 +88,25 @@ export function gearPanel(room: Room, run: Expedition): string {
 }
 
 export function expeditionResult(run: Expedition, haul: number, next?: Room): string {
-  const floors = floorsFor(run.site);
-  const limit = run.site === 'contract' ? 2 : ALARM_LIMIT;
+  const label = floorLabel(run);
+  const limit = sealedKit(run.site) ? 2 : ALARM_LIMIT;
   if (run.state.status === 'captured') {
     const cause = run.state.reason === 'collision' ? 'You ended a turn on the guard’s tile.'
-      : run.site === 'contract' ? 'A detection broke the clean contract.' : 'The alarm reached eight.';
-    return `<p class="eyebrow">Floor ${run.floor + 1} of ${floors}</p><h2 id="dialog-title">Expedition lost</h2>
+      : sealedKit(run.site) ? 'A detection ended the attempt.' : 'The alarm reached eight.';
+    return `<p class="eyebrow">${label}</p><h2 id="dialog-title">Expedition lost</h2>
       <p>${cause} You lost ${number.format(haul)} in unsecured loot. The collection in your hideout is safe.</p>
       <div class="dialog-actions"><button class="action primary" id="end-expedition" type="button" autofocus>Return to Hideout</button></div>`;
   }
   const kit = run.state.kit;
   const charges = loadout(run).reduce((total, gadget) => total + (kit?.charges[gadget] ?? 0), 0);
-  return `<p class="eyebrow">Floor ${run.floor + 1} of ${floors} cleared</p>
+  return `<p class="eyebrow">${label} cleared</p>
     <h2 id="dialog-title">${next ? 'The Service Exit' : 'The Final Exit'}</h2>
     <div class="heist-stats">
       <div><span class="field-label">Unsecured</span><strong>${number.format(haul)}</strong></div>
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
-      <div><span class="field-label">Charges</span><strong>${run.site === 'contract' ? 'Sealed' : `${charges} / ${loadout(run).length}`}</strong></div>
+      <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout(run).length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}. ${next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`} You carry the full haul, alarm and remaining charges.` : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}. ${next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="extract" type="button" autofocus>Extract</button>
       ${next ? '<button class="action subtle" id="descend" type="button">Go deeper</button>' : ''}

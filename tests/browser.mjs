@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { DIRECTIONS, takeTurn } from '../src/core/engine.ts';
-import { FLOOR_COUNT, roomForFloor } from '../src/core/expedition.ts';
+import { FLOOR_COUNT, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -236,6 +236,20 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
+async function playRoute(page, entry) {
+  const route = cleanRoute(entry);
+  assert.ok(route, 'clean route: ' + entry.name);
+  for (const action of route) {
+    if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
+    else if (action.type === 'relay') {
+      await page.getByRole('button', { name: 'Gear', exact: true }).tap();
+      await page.locator('[data-gadget="relay"]').tap();
+    } else await page.keyboard.press(keys[action.direction]);
+    await page.waitForTimeout(130);
+  }
+  await page.getByRole('button', { name: 'Extract', exact: true }).waitFor();
+}
+
 async function playHelix(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -243,19 +257,7 @@ async function playHelix(browser) {
   });
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
-  async function playRoute(page, entry) {
-    const route = cleanRoute(entry);
-    assert.ok(route, 'clean route: ' + entry.name);
-    for (const action of route) {
-      if (action.type === 'wait') await button(page, 'Wait a turn').tap();
-      else if (action.type === 'relay') {
-        await button(page, 'Gear').tap();
-        await page.locator('[data-gadget="relay"]').tap();
-      } else await page.keyboard.press(keys[action.direction]);
-      await page.waitForTimeout(130);
-    }
-    await button(page, 'Extract').waitFor();
-  }
+
   try {
     await context.addInitScript(() => {
       if (localStorage.getItem('midnight:imperial-museum')) return;
@@ -279,7 +281,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 3);
+    assert.equal(starting.version, 4);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -318,6 +320,87 @@ async function playHelix(browser) {
   } finally { await context.close(); }
 }
 
+async function playReplay(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  const first = startExpedition(29, 'helix', 'switch');
+  const firstRoom = roomForFloor(first.seed, 0, 'helix');
+  const ongoing = descend({ ...first, state: { ...first.state, player: firstRoom.exit, carried: 3, status: 'escaped' } });
+  try {
+    await context.addInitScript(run => {
+      if (localStorage.getItem('midnight:imperial-museum')) return;
+      localStorage.setItem('midnight:imperial-museum', JSON.stringify({
+        version: 3, roomId: 'sapphire', mode: 'expedition', expedition: run, records: {},
+        settings: { sound: false, music: false, motion: false },
+        profile: { bank: 1200, escapes: 1, collection: { 'Star of Orsay': 1 } },
+      }));
+    }, ongoing);
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-08T23:30:00Z'));
+    await page.goto(url);
+    assert.equal(await page.locator('#room-number').textContent(), 'Floor 2 of 3');
+    await button(page, 'Hideout').tap();
+    assert.ok(await button(page, 'Resume expedition').isEnabled());
+    await button(page, 'Abandon expedition').tap();
+    await button(page, 'Abandon').tap();
+    assert.equal((await save(page)).profile.bank, 1200);
+
+    await button(page, 'Daily Heist').tap();
+    await button(page, 'Start daily heist').tap();
+    const firstDaily = (await save(page)).expedition;
+    const dailyRoom = roomForFloor(firstDaily.seed, 0, 'daily');
+    assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
+    assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+    await playRoute(page, dailyRoom);
+    await button(page, 'Extract').tap();
+    const dailySave = await save(page);
+    assert.ok(dailySave.profile.bank > 1200);
+    assert.ok(dailySave.profile.dailyBests[firstDaily.day]);
+    await button(page, 'Heist Records').tap();
+    assert.equal(await page.locator('.daily-records time').first().textContent(), firstDaily.day);
+    await button(page, 'Back to Hideout').tap();
+
+    await button(page, 'Daily Heist').tap();
+    await button(page, 'Replay daily heist').tap();
+    assert.equal((await save(page)).expedition.seed, firstDaily.seed);
+    await playRoute(page, dailyRoom);
+    await button(page, 'Extract').tap();
+    assert.equal((await save(page)).profile.bank, dailySave.profile.bank);
+
+    const featured = dailyRoom.treasures[0].name;
+    await button(page, 'Collection').tap();
+    await button(page, 'Display ' + featured).tap();
+    assert.equal(await button(page, 'Display ' + featured).getAttribute('aria-pressed'), 'true');
+    await button(page, 'Back to Hideout').tap();
+    assert.equal(await page.locator('.featured-relic strong').textContent(), featured);
+
+    await button(page, 'Night Shift').tap();
+    await button(page, 'Play as the Switch').tap();
+    const night = (await save(page)).expedition;
+    assert.equal(await page.locator('#room-number').textContent(), 'Floor 1');
+    await playRoute(page, roomForFloor(night.seed, 0, 'endless'));
+    await button(page, 'Go deeper').tap();
+    const deeper = (await save(page)).expedition;
+    assert.ok(deeper.escrow.value > 0);
+    assert.equal(deeper.masks.length, 0);
+    await page.reload();
+    await page.getByText('Floor 2', { exact: true }).waitFor();
+    assert.equal((await save(page)).expedition.escrow.value, deeper.escrow.value);
+    await playRoute(page, roomForFloor(night.seed, 1, 'endless'));
+    await button(page, 'Extract').tap();
+    const profile = (await save(page)).profile;
+    assert.equal(profile.bestShift.floors, 2);
+    assert.equal(profile.featured, featured);
+    await button(page, 'Heist Records').tap();
+    assert.match(await page.locator('.replay-records').first().textContent(), /2 floors cleared/);
+    console.log('Resumption of a version 3 heist, daily replay and rewards, gallery display, and Night Shift extraction verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -325,6 +408,7 @@ try {
     await play(engine);
     await playExpedition(engine);
     await playHelix(engine);
+    await playReplay(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
