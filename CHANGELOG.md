@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — Museum expeditions
+
+- The Hideout opens three-floor expeditions, the permanent relic collection, and Room Records for the original campaign.
+- Floors vary by seed. The generator verifies a clean full-loot route without gadgets and falls back to a checked layout.
+- Continue with unsecured loot, alarm, and remaining charges, or extract and bank the haul. Capture forfeits only the current expedition.
+- Added Smoke Veil, Clockwork Decoy, and Blink with one charge each per expedition.
+- Guard contact is resolved on the final tile. A vacated tile can still be in the guard’s new sightline.
+
 ## 0.1.0 — Imperial Museum
 
 - Five deterministic 5 × 5 rooms, one thief, and a patrol that forecasts its next move and sightline.

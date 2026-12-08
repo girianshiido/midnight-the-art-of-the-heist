@@ -64,6 +64,10 @@ test('only the final guard cell causes contact capture', () => {
   assert.equal(vacated.player, 2);
   assert.equal(vacated.status, 'playing');
   assert.equal(vacated.alarm, 0);
+  const lookingBack = { ...room, patrol: [room.patrol[0], { tile: 7, facing: 'north' }] };
+  const exposed = takeTurn(lookingBack, previous, move('east')).state;
+  assert.equal(exposed.status, 'playing');
+  assert.equal(exposed.alarm, 2);
   const next = { ...startRoom(room), player: 12 };
   assert.equal(takeTurn(room, next, move('north')).state.reason, 'collision');
 });

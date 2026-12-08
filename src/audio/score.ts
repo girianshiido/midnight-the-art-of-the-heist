@@ -56,6 +56,9 @@ export function playTurn(events: readonly TurnEvent[], enabled: boolean, moved: 
     : events.some(event => event.type === 'escaped') ? [69, 72, 76, 83]
     : events.some(event => event.type === 'seen') ? [57, 56]
     : events.some(event => event.type === 'loot') ? [79, 84, 88]
+    : events.some(event => event.type === 'blink') ? [62, 74]
+    : events.some(event => event.type === 'decoy') ? [68, 61]
+    : events.some(event => event.type === 'smoke') ? [51, 47]
     : moved ? [39] : [46];
   tones.forEach((value, i) => note(value, now + i * .075, tones.length === 1 ? .11 : .29, tones.length === 1 ? .07 : .13, 'triangle'));
 }

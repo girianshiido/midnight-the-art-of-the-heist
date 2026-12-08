@@ -6,6 +6,7 @@ export type BoardFrame = {
   next: PatrolStep;
   danger: readonly number[];
   moves: readonly number[];
+  blinking?: boolean;
 };
 
 const TILE = 100;
@@ -292,13 +293,13 @@ export class Board {
       }
 
       for (const tile of frame.moves) {
-        if (tile === frame.next.tile || frame.danger.includes(tile)) continue;
+        if (!frame.blinking && (tile === frame.next.tile || frame.danger.includes(tile))) continue;
         const [x, y] = center(tile);
-        glow(ctx, x, y, 50, '#7fdac22b');
-        ctx.strokeStyle = '#8edaca75';
+        glow(ctx, x, y, 50, frame.blinking ? '#e5c5952b' : '#7fdac22b');
+        ctx.strokeStyle = frame.blinking ? COLORS.gold : '#8edaca75';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x - 45, y - 45, 90, 90);
-        diamond(ctx, x, y + 39, 3.3, COLORS.teal);
+        diamond(ctx, x, y + 39, 3.3, frame.blinking ? COLORS.gold : COLORS.teal);
       }
     }
 
@@ -328,7 +329,9 @@ export class Board {
       arrow(ctx, x, y, frame.next.facing, 37, COLORS.coral, 8);
       poly(ctx, [x - 6, y - 2, x, y - 8, x + 6, y - 2, x, y + 4], '#ffb193bb');
     }
-    pawn(ctx, ...interpolate(previous.state.player, frame.state.player, ratio));
+    const player = interpolate(previous.state.player, frame.state.player, ratio);
+    if ((frame.state.kit?.smoke ?? 0) > 1) glow(ctx, ...player, 48, '#9ae1d38c');
+    pawn(ctx, ...player);
     pawn(ctx, ...interpolate(previous.guard.tile, frame.guard.tile, ratio), frame.guard.facing);
   }
 }

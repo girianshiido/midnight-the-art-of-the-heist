@@ -379,3 +379,32 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
   .objective #target, .target-state { display: inline; }
   .target-state { margin-left: 5px; }
 }
+
+[hidden] { display: none !important; }
+.heist-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.heist-stats strong { display: block; font-size: clamp(16px, 4vw, 22px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vault-list, .gear-list { display: grid; gap: 7px; list-style: none; padding: 0; margin-top: 12px; }
+.vault-list li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; padding: 5px 0; color: var(--muted); font-size: 13px; }
+.vault-list li.secured { color: var(--ivory); }
+.vault-list i { color: var(--gold); font-style: normal; }
+.gear-list button {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 9px;
+  text-align: left; width: 100%; min-height: 48px; padding: 8px;
+  border: 1px solid var(--line); background: #0b142068;
+}
+.gear-list button:disabled { opacity: .58; }
+.gear-list button:hover:not(:disabled) { border-color: var(--gold); }
+.gear-list small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.gear-charge { color: var(--gold); font-size: 11px; white-space: nowrap; }
+.dialog-body .hideout-notice { color: var(--teal); }
+
+@media (max-width: 799px) {
+  #restart[data-armed] .action-icon { display: none; }
+}

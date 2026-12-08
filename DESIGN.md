@@ -16,10 +16,14 @@ The player can take an exposed step to reach treasure sooner, or wait and cross 
 
 ## Screen layout and architecture
 
-The compact portrait layout keeps the target, board, alarm, and commands together. Landscape moves actions beside the board. Wide screens add the room dossier and a persistent tactical legend. Direction, danger, safe moves, walls, and loot use different shapes and patterns. DOM buttons overlay the Canvas board for keyboard focus, touch input, and screen reader labels.
+The compact portrait layout keeps the target, board, alarm, and commands together. Landscape moves actions beside the board. Wide screens add the room records and a persistent tactical legend. Direction, danger, safe moves, walls, and loot use different shapes and patterns. DOM buttons overlay the Canvas board for keyboard focus, touch input, and screen reader labels.
 
 The strict TypeScript engine owns turn resolution. It receives a room, state, and action, then returns the next state and events without reading the DOM. Canvas 2D owns presentation. It caches the marble floor and animates pawns only while a move resolves. The build hashes its offline cache. A versioned local save keeps the active room and settings separate from room records.
 
-## Next milestone
+## Museum expeditions
 
-Phase 2 will introduce branching expeditions with extraction and forfeiture, three gadgets, seeded room variants, a small hideout, and a collection. The room campaign and its mastery routes will remain useful for teaching the mechanics and verifying balance.
+The Hideout is the entry point. An expedition uses a random 32-bit seed and three difficulty tiers. Rotations, mirrors, patrol offsets, optional treasure placement and extra pillars vary the authored rooms. The state-space search accepts a floor only if the player can escape unseen with every treasure and no gadgets. Eight rejected candidates fall back to the authored layout. The deepest floor usually has a three-tile sightline.
+
+The service exit offers extraction or descent. Descent preserves the current alarm, unbanked loot and remaining charges. Extraction updates the permanent vault and clears the active run in the same save. Capture discards that run alone. The room campaign has its own saved state and records. Saves remain local to the browser.
+
+Smoke Veil hides the Ghost through the following action, making the two-tile Blink useful through a watched lane. It cannot stop contact. The Clockwork Decoy consumes a turn and holds and reverses the guard for that resolution, delaying the cycle by one step. All three gadgets are single-use per expedition.

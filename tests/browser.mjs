@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
+import { DIRECTIONS, takeTurn } from '../src/core/engine.ts';
+import { FLOOR_COUNT, roomForFloor } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -116,7 +118,7 @@ async function play(browser) {
       assert.equal(await page.locator('.result-marks .earned').count(), 3);
       if (index < rooms.length - 1) await page.getByRole('button', { name: 'Next room' }).tap();
     }
-    await page.getByRole('button', { name: 'Museum dossier' }).tap();
+    await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5);
     await page.getByRole('dialog').getByRole('button', { name: /Sapphire Gallery/ }).tap();
     assert.equal(await page.locator('h1').textContent(), rooms[0].name);
@@ -140,9 +142,97 @@ async function play(browser) {
     await page.locator('#tiles button').first().waitFor();
     await page.getByRole('button', { name: 'Wait a turn' }).tap();
     assert.equal(await turn.textContent(), 'Turn 01');
-    await page.getByRole('button', { name: 'Rooms' }).tap();
+    await page.getByRole('button', { name: 'Hideout' }).tap();
+    await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5, 'secured records survive capture');
     console.log('Touch and keyboard, all five rooms, mastery, capture, retry, saved progress, and offline reload verified.');
+  } finally { await context.close(); }
+}
+
+const keys = { north: 'ArrowUp', east: 'ArrowRight', south: 'ArrowDown', west: 'ArrowLeft' };
+
+function captureRoute(room, state) {
+  const queue = [{ state, route: [] }];
+  const visits = new Set();
+  const actions = [...DIRECTIONS.map(direction => ({ type: 'move', direction })), { type: 'wait' }];
+  for (let i = 0; i < queue.length; i++) {
+    for (const action of actions) {
+      const after = takeTurn(room, queue[i].state, action).state;
+      if (after === queue[i].state || after.status === 'escaped') continue;
+      const route = [...queue[i].route, action];
+      if (after.status === 'captured') return route;
+      const key = [after.player, after.turn % room.patrol.length, after.alarm, after.carried, after.kit?.smoke].join(':');
+      if (visits.has(key)) continue;
+      visits.add(key);
+      queue.push({ state: after, route });
+    }
+  }
+}
+
+async function playExpedition(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  async function turn(page, action) {
+    if (action.type === 'wait') await button(page, 'Wait a turn').tap();
+    else await page.keyboard.press(keys[action.direction]);
+    await page.waitForTimeout(130);
+  }
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Start expedition').tap();
+    assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await page.locator('#room-number').textContent(), 'Floor 1 of 3');
+    let expectedBank = 0;
+    for (let floor = 0; floor < FLOOR_COUNT; floor++) {
+      const stored = await save(page);
+      const entry = roomForFloor(stored.expedition.seed, floor);
+      assert.equal(await page.locator('h1').textContent(), entry.name);
+      const route = cleanRoute(entry);
+      assert.ok(route);
+      for (const action of route) await turn(page, action);
+      expectedBank += entry.treasures.reduce((sum, item) => sum + item.value, 0);
+      await button(page, 'Extract').waitFor();
+      assert.equal((await save(page)).profile.bank, 0, 'unsecured loot is never banked between floors');
+      if (floor === 0) {
+        await page.reload();
+        await button(page, 'Extract').waitFor();
+      }
+      if (floor < FLOOR_COUNT - 1) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    assert.equal((await save(page)).profile.bank, expectedBank);
+    assert.equal((await save(page)).expedition, undefined);
+    await button(page, 'Collection').tap();
+    assert.ok(await page.locator('.vault-list li.secured').count() >= 6);
+    await button(page, 'Back to Hideout').tap();
+
+    await button(page, 'Start expedition').tap();
+    await button(page, 'Gear').tap();
+    await page.locator('[data-gadget="smoke"]').tap();
+    assert.equal((await save(page)).expedition.state.kit.charges.smoke, 0);
+    await button(page, 'Gear').tap();
+    await page.locator('[data-gadget="blink"]').tap();
+    const landings = page.getByRole('button', { name: /blink here/ });
+    assert.ok(await landings.count() > 0);
+    await landings.first().tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.state.kit.charges.blink, 0);
+    if (run.state.status !== 'captured') {
+      const route = captureRoute(roomForFloor(run.seed, run.floor), run.state);
+      assert.ok(route, 'a fail state must be reachable for this test');
+      await page.waitForTimeout(130);
+      for (const action of route) await turn(page, action);
+    }
+    await button(page, 'Return to Hideout').tap();
+    assert.equal((await save(page)).profile.bank, expectedBank, 'capture cannot remove banked loot');
+    assert.equal((await save(page)).expedition, undefined);
+    console.log('Three-floor expedition, save resumption, gadget targeting, extraction, collection, and capture verified.');
   } finally { await context.close(); }
 }
 
@@ -151,6 +241,7 @@ try {
   try {
     await layout(engine, 'Chromium');
     await play(engine);
+    await playExpedition(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {

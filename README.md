@@ -10,6 +10,12 @@ Pick up the prime target and reach the service exit. Bonus treasures raise the v
 
 Escape to unlock the next room. Each room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
 
+## Expeditions
+
+Open **Hideout** to start a three-floor expedition or resume a suspended one. Extract at a service exit to secure the entire haul, or go deeper with the alarm and charges you have left. Capture costs the unsecured haul. The relics you have extracted remain in **Collection**.
+
+Use **Gear** to deploy Smoke Veil, Clockwork Decoy, or Blink. Each has one charge per expedition. **Room Records** opens the original campaign and its mastery challenges. The save migrates existing room records and settings automatically.
+
 ## Development
 
 Requires Node.js 22.18 or newer.
