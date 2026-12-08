@@ -90,7 +90,7 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
   }
 
   const nextGuard = guardAt(room, state.turn);
-  if (player === guardAt(room, previous.turn).tile || player === nextGuard.tile) {
+  if (player === nextGuard.tile) {
     state.reason = 'collision';
   } else if (sight(room, nextGuard).includes(player)) {
     state.alarm = Math.min(ALARM_LIMIT, state.alarm + 2);

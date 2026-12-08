@@ -292,7 +292,7 @@ export class Board {
       }
 
       for (const tile of frame.moves) {
-        if (tile === frame.guard.tile || tile === frame.next.tile || frame.danger.includes(tile)) continue;
+        if (tile === frame.next.tile || frame.danger.includes(tile)) continue;
         const [x, y] = center(tile);
         glow(ctx, x, y, 50, '#7fdac22b');
         ctx.strokeStyle = '#8edaca75';

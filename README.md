@@ -6,7 +6,7 @@ A turn-based stealth game in the Imperial Museum. Play as the Ghost across five 
 
 Move to an orthogonally adjacent tile. Tap the board or use the arrow keys, WASD, or ZQSD. Select **Wait a turn** or press Space on the board to advance the patrol without moving. Every move and wait advances exactly one turn.
 
-Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Contact with the guard ends the attempt. Each sighting adds two points to the eight-point alarm.
+Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Ending a turn on the guard’s tile ends the attempt. Each sighting adds two points to the eight-point alarm.
 
 Escape to unlock the next room. Each room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
 

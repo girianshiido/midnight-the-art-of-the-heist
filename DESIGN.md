@@ -2,7 +2,7 @@
 
 ## Imperial Museum
 
-Phase 1 is a fixed five-room campaign. The Ghost has one action each turn. The guard follows a deterministic cycle, moves after the player, and can also turn in place. Detection uses the next guard position and facing. A pillar terminates the two-tile forward sightline. The guard’s current and next position both count as contact.
+Phase 1 is a fixed five-room campaign. The Ghost has one action each turn. The guard follows a deterministic cycle, moves after the player, and can also turn in place. Detection uses the next guard position and facing. A pillar terminates the two-tile forward sightline. Contact is checked after both figures have moved. Entering the square the guard has left only triggers detection if it falls in the new sightline.
 
 The player can take an exposed step to reach treasure sooner, or wait and cross the sightline at a quiet moment. Alarm accumulates for the room. Capture forfeits the current room’s loot. A clear records up to three mastery marks and opens the next room. The small state-space search in the tests verifies that every room permits a full-loot, zero-alarm escape within its mastery limit.
 

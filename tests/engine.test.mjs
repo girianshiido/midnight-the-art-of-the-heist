@@ -58,9 +58,12 @@ test('sight checks the next patrol facing, and four sightings fill the alarm', (
   assert.equal(state.reason, 'alarm');
 });
 
-test('both current and predicted guard cells cause contact capture', () => {
+test('only the final guard cell causes contact capture', () => {
   const previous = { ...startRoom(room), player: 1 };
-  assert.equal(takeTurn(room, previous, move('east')).state.reason, 'collision');
+  const vacated = takeTurn(room, previous, move('east')).state;
+  assert.equal(vacated.player, 2);
+  assert.equal(vacated.status, 'playing');
+  assert.equal(vacated.alarm, 0);
   const next = { ...startRoom(room), player: 12 };
   assert.equal(takeTurn(room, next, move('north')).state.reason, 'collision');
 });
