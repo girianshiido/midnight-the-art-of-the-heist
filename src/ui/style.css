@@ -35,10 +35,19 @@ body[data-site='helix'] {
   --line: #70a29963;
   --gold: #eed5a3;
 }
+body[data-site='manor'] {
+  --scene-image: url('./blackwood-manor.webp');
+  --line: #b19d7761;
+  --gold: #f0d7aa;
+}
+.swatch.shadow { background: #192b44; border: 1px dashed #b3bde5; }
+.swatch.creak { background: repeating-linear-gradient(124deg, #6a402b 0 4px, #f3b77b 4px 5px, #6a402b 5px 8px); }
+.swatch.passage { background: #2a2520; border: 3px double #f0d6a5; border-radius: 48% 48% 0 0; }
 .swatch.camera { border: 2px dotted #e0b0ff; background: #895bb858; }
 .swatch.laser { border: 1px solid #8fe8ff; background: linear-gradient(0deg, #33718f 32%, #8fe8ff 32% 45%, #33718f 45%); }
 .operative-marker { width: 14px; height: 14px; border: 1px solid #a9f3e5; transform: rotate(45deg); }
 .switch-marker { border-color: #9bccff; background: #25375c; border-radius: 35% 12%; }
+.moth-marker { border-color: #e6caee; background: #3e284b; border-radius: 50% 20%; }
 .security-guide { margin-top: 12px; }
 button, input { font: inherit; }
 button {

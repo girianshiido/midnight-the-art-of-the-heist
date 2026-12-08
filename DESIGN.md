@@ -18,7 +18,7 @@ The player can take an exposed step to reach treasure sooner, or wait and cross 
 
 The compact portrait layout keeps the target, board, alarm, and commands together. Landscape moves actions beside the board. Wide screens add the room records and a persistent tactical legend. Direction, danger, safe moves, walls, and loot use different shapes and patterns. DOM buttons overlay the Canvas board for keyboard focus, touch input, and screen reader labels.
 
-The strict TypeScript engine owns turn resolution. It receives a room, state, and action, then returns the next state and events without reading the DOM. Canvas 2D owns presentation. It caches the marble floor and animates pawns only while a move resolves. The build hashes its offline cache. A versioned local save keeps the active room and settings separate from room records.
+The strict TypeScript engine owns turn resolution. It receives a room, state, and action, then returns the next state and events without reading the DOM. Canvas 2D owns presentation. It caches the floor art and animates pawns only while a move resolves. The build hashes its offline cache. A versioned local save keeps the active room and settings separate from room records.
 
 ## Museum expeditions
 
@@ -41,3 +41,12 @@ Clean Circuit is a fixed single-floor contract. Both relics are required, one de
 The UTC day keys a deterministic floor through the seeded generator. The daily solver checks the floor with sealed relays and the player must extract every relic without raising the alarm. The best successful turn count is stored by UTC date. The first extraction pays the haul, and further attempts compete for turns. A saved attempt stays on its original date.
 
 Night Shift alternates museum and Helix floors with escalating templates, including ARGUS circuits. The reserve of gear and the alarm carry across floors. The engine requires a clean route on every generated floor, so saving gadgets is possible. Unsecured loot is summarized by relic name and value rather than regenerating every earlier floor. The extracted depth is the primary record and haul breaks ties. The Hideout puts one secured relic on display. Records and displays are local to the same browser save.
+
+
+## Blackwood Manor
+
+The Lantern Hall introduces shadow and noise. The Music Room puts creaking boards on several perimeter routes and gives the steward a longer patrol. The Portrait Library adds three-tile sight and an optional cache that can be reached through a two-way passage. Each end of the passage consumes one turn to cross. The steward’s next position and sightline still apply on arrival.
+
+A shadow square is exempt from guard sight without shortening the sightline. Contact is still resolved at the end of the turn. Creaks add two alarm on entry. The Moth replaces the decoy with Softstep, which spends one turn to suppress noise on the next two displacements. The effect ends on descent. Using a shadow, a detour, or a gadget lets the player manage a noisy crossing.
+
+The seeded transforms preserve the passage, the cache and marked terrain. The generator verifies a full-loot zero-alarm route through the passage without gear. The Manor has its own six relics in the collection and shares the expedition progression and save format.

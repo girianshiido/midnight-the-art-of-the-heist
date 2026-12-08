@@ -1,5 +1,5 @@
 import { DIRECTIONS, collected, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
-const actions = [...DIRECTIONS.map(direction => ({ type: 'move', direction })), { type: 'wait' }, { type: 'relay' }];
+const actions = [...DIRECTIONS.map(direction => ({ type: 'move', direction })), { type: 'wait' }, { type: 'relay' }, { type: 'passage' }];
 
 export function cleanRoute(entry, all = true) {
   const initial = startRoom(entry);

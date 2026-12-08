@@ -1,6 +1,6 @@
 # MIDNIGHT — The Art of the Heist
 
-A turn-based stealth game in the Imperial Museum. Play as the Ghost across five hand-built rooms, from the Sapphire Gallery to the Crown Chamber.
+A turn-based stealth game across the Imperial Museum, Helix Bank, and Blackwood Manor. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
 
 ## Play
 
@@ -22,7 +22,11 @@ Select **Helix Bank** in the Hideout and choose the Ghost or the Switch. Violet 
 
 **Clean Circuit** is a one-floor contract that requires both relics, zero alarm, and a sealed kit.
 
-The museum and Helix backdrops are original generated illustrations for MIDNIGHT. The board, security effects, icons, and sound cues are built in code.
+## Blackwood Manor
+
+Choose **Blackwood Manor** in the Hideout. Three seeded floors lead from the Lantern Hall to the Portrait Library. Blue shadow tiles conceal you from the steward’s sight. Ending a turn on the steward’s tile still results in capture. Stepping on an amber-marked creaking board adds two alarm.
+
+**The Moth** carries Softstep in place of the Clockwork Decoy. Activation spends one turn, then silences the next two moves. Waiting preserves the effect. The Ghost is also available. A double arch marks a passage. From its tile, open **Gear → Use secret passage** to cross it and search for the Moonstone Reliquary.
 
 ## Daily challenges and Night Shift
 
@@ -52,7 +56,7 @@ npm run build
 MIDNIGHT_WEBKIT=1 npm run test:browser
 ```
 
-The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the five-room campaign. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
+The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the campaign and expeditions, including the Manor on Chromium and WebKit. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
 
 To create a single-page offline edition for desktop browsers, run `node scripts/standalone.mjs MIDNIGHT.html` after the build.
 
@@ -62,4 +66,4 @@ In the repository’s **Settings → Pages**, select **GitHub Actions** as the s
 
 ## Assets
 
-The Imperial Museum backdrop was generated for this game and optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.
+The Imperial Museum, Helix Bank, and Blackwood Manor backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.

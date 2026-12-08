@@ -5,7 +5,7 @@ import { SITES, MAX_CHARGES, dailySeed, floorsFor, relics, roomForFloor, sealedK
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 4;
+  version: 5;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -38,8 +38,8 @@ function validState(state: GameState | undefined, room: Room, expedition = false
   if (state.relayOff !== undefined && (state.relayOff !== true || room.relay === undefined)) return false;
   if (!expedition) return !state.kit;
   const kit = state.kit;
-  return !!kit && GADGETS.every(gadget => integer(kit.charges?.[gadget] ?? (gadget === 'jam' ? 0 : undefined), 0, MAX_CHARGES))
-    && integer(kit.smoke, 0, 2) && integer(kit.jam ?? 0, 0, 2) && integer(kit.delay, 0, Math.min(state.turn, MAX_CHARGES))
+  return !!kit && GADGETS.every(gadget => integer(kit.charges?.[gadget] ?? (gadget === 'jam' || gadget === 'softstep' ? 0 : undefined), 0, MAX_CHARGES))
+    && integer(kit.smoke, 0, 2) && integer(kit.jam ?? 0, 0, 2) && integer(kit.softstep ?? 0, 0, 2) && integer(kit.delay, 0, Math.min(state.turn, MAX_CHARGES))
     && typeof kit.turned === 'boolean' && (!kit.turned || kit.delay > 0);
 }
 
@@ -56,7 +56,7 @@ function validEscrow(escrow: Haul | undefined, floors: number): boolean {
 
 function validExpedition(run: Expedition | undefined): run is Expedition {
   if (!run || (run.site !== undefined && !SITES.includes(run.site))
-    || (run.operative !== undefined && run.operative !== 'ghost' && run.operative !== 'switch')
+    || (run.operative !== undefined && run.operative !== 'ghost' && run.operative !== 'switch' && run.operative !== 'moth')
     || !integer(run.seed, 0, 0xffffffff) || !integer(run.floor, 0, floorsFor(run.site) - 1)
     || !Array.isArray(run.masks)) return false;
 
@@ -75,14 +75,14 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
 export function load(): Save {
   const empty: Save = {
-    version: 4, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 5, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) return empty;
+    if (!integer(value.version, 1, 5)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;

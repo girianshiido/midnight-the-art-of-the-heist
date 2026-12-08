@@ -5,7 +5,7 @@ import {
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { canDescend, dayKey, descend, floorLabel, priorHaul, roomForFloor, secureExpedition, startDailyExpedition, startExpedition, type Operative, type Site } from './core/expedition';
-import { collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel } from './ui/expedition';
+import { collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, manorPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
@@ -101,6 +101,7 @@ function setRoom(index: number, resume = false) {
 }
 
 function floorPrompt(site?: Site): string {
+  if (room.manor) return 'Hide in shadows. Creaking boards raise the alarm.';
   if (site === 'daily') return 'Take every relic. A single detection ends the daily heist.';
   if (room.security?.length) return 'Violet squares show cameras. Cyan lines show live lasers.';
   if (site) return 'Take the prime target. Gear holds three single-use gadgets.';
@@ -149,7 +150,7 @@ function showRoomTrack() {
   }));
 }
 
-function update(animate: boolean, signal: string) {
+function update(animate: boolean, signal: string, usingPassage = false) {
   const run = activeRun();
   const guard = currentGuard(room, state);
   const next = nextGuard(room, state);
@@ -170,16 +171,19 @@ function update(animate: boolean, signal: string) {
   const target = room.treasures.find(item => item.target)!;
   const ready = hasTarget(room, state);
 
-  document.body.dataset.site = bank ? 'helix' : 'museum';
-  element('site-label').textContent = bank ? 'Helix Bank' : 'Imperial Museum';
+  document.body.dataset.site = room.manor ? 'manor' : bank ? 'helix' : 'museum';
+  element('site-label').textContent = room.manor ? 'Blackwood Manor' : bank ? 'Helix Bank' : 'Imperial Museum';
   element('camera-legend').hidden = !room.security?.some(device => device.kind === 'camera');
   element('laser-legend').hidden = !room.security?.some(device => device.kind === 'laser');
+  element('shadow-legend').hidden = !room.shadows?.length;
+  element('creak-legend').hidden = !room.creaks?.length;
+  element('passage-legend').hidden = !room.passage;
   element('room-title').textContent = room.name;
   element('room-number').textContent = run ? run.site === 'daily' ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
-  element('briefing').textContent = run ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
+  element('briefing').textContent = run && !room.manor ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
   element('wing').textContent = room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}`;
@@ -197,7 +201,7 @@ function update(animate: boolean, signal: string) {
     segment.classList.toggle('lit', i < state.alarm);
   });
   element('signal').textContent = signal;
-  element('signal').classList.toggle('warning', signal.startsWith('Spotted') || state.status === 'captured');
+  element('signal').classList.toggle('warning', /^(Spotted|Creaking|Laser|Camera spotted)/.test(signal) || state.status === 'captured');
   const value = number.format(totalHaul(bag));
   element('loot-value').textContent = value;
   element('loot-mobile').textContent = 'Loot ' + value;
@@ -221,6 +225,9 @@ function update(animate: boolean, signal: string) {
     if (danger.includes(tile) && state.status === 'playing') labels.push('spotted here next turn');
     if (state.status === 'playing' && beams.camera.includes(tile)) labels.push('camera sweep next turn');
     if (state.status === 'playing' && beams.laser.includes(tile)) labels.push('live laser next turn');
+    if (room.shadows?.includes(tile)) labels.push('shadow cover from the guard');
+    if (room.creaks?.includes(tile)) labels.push('creaking floor');
+    if (room.passage?.includes(tile)) labels.push('secret passage');
     if (room.relay === tile) labels.push(state.relayOff ? 'relay disabled' : 'security relay');
     for (const device of room.security ?? []) {
       if (device.tile === tile) labels.push(device.kind === 'camera' ? 'camera mount' : 'laser emitter');
@@ -242,7 +249,7 @@ function update(animate: boolean, signal: string) {
   document.documentElement.classList.toggle('still', reduced.matches || !save.settings.motion);
 
   board.update(room, run ? run.floor + 2 : roomIndex, {
-    state, guard, next, danger, moves, beams, blackout, bank, operative: run?.operative, blinking: blinkArmed,
+    state, guard, next, danger, moves, beams, blackout, bank, operative: run?.operative, blinking: blinkArmed, usingPassage,
   }, animate && !reduced.matches && save.settings.motion);
 }
 
@@ -252,10 +259,15 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (events.some(event => event.type === 'laser')) return 'Laser tripped. Alarm increased by two.';
   if (events.some(event => event.type === 'camera')) return 'Camera spotted you. Alarm increased by two.';
   if (events.some(event => event.type === 'seen')) return 'Spotted. Alarm increased by two.';
+  if (events.some(event => event.type === 'creak')) return 'Creaking boards. Alarm increased by two.';
   if (events.some(event => event.type === 'opened')) return room.allLoot ? 'All relics recovered. The exit is open.' : 'Prime target taken. The exit is open.';
   if (events.some(event => event.type === 'locked')) return room.allLoot ? 'The exit opens once every relic is in your bag.' : 'The exit opens once you have the prime target.';
   const loot = events.find(event => event.type === 'loot');
   if (loot) return `${loot.treasure.name} collected.`;
+  if (action.type === 'softstep') return 'Softstep ready. Your next two moves are silent.';
+  if (action.type === 'passage') return 'Passage crossed. Open Gear to return.';
+  if (room.passage?.includes(state.player)) return 'Secret passage underfoot. Open Gear to enter.';
+  if (room.shadows?.includes(state.player)) return 'In shadow. The guard can still catch you by contact.';
   if (action.type === 'smoke') return 'Veiled now and through your next action.';
   if (action.type === 'decoy') return 'The guard held position and turned around.';
   if (action.type === 'jam') return 'Electronics blacked out through your next action.';
@@ -282,7 +294,7 @@ function act(action: Action) {
     }
   }
   lockedUntil = performance.now() + (save.settings.motion && !reduced.matches ? 165 : 120);
-  update(true, message(result.events, action));
+  update(true, message(result.events, action), action.type === 'passage');
   playTurn(result.events, save.settings.sound, action.type === 'move' || action.type === 'blink');
   saveNow();
   if (state.status !== 'playing') resultTimer = window.setTimeout(showResult, 220);
@@ -386,6 +398,12 @@ function showHideout(notice = '') {
     element('choose-ghost').addEventListener('click', () => enterExpedition('helix'));
     element('back-hideout').addEventListener('click', () => showHideout());
   });
+  element('select-manor')?.addEventListener('click', () => {
+    showDialog(manorPanel());
+    element('choose-moth').addEventListener('click', () => enterExpedition('manor', 'moth'));
+    element('choose-manor-ghost').addEventListener('click', () => enterExpedition('manor'));
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
   element('select-contract')?.addEventListener('click', () => {
     showDialog(contractPanel(save.profile));
     element('start-contract').addEventListener('click', () => enterExpedition('contract'));
@@ -454,7 +472,7 @@ function toggleGear() {
     return;
   }
   showDialog(gearPanel(room, run));
-  for (const type of ['smoke', 'decoy', 'jam', 'relay'] as const) {
+  for (const type of ['smoke', 'decoy', 'jam', 'softstep', 'relay', 'passage'] as const) {
     dialogContent.querySelector<HTMLButtonElement>(`[data-gadget="${type}"]`)?.addEventListener('click', () => {
       dialog.close();
       lockedUntil = 0;
@@ -479,6 +497,7 @@ function guide() {
       <li><strong>Watch the patrol.</strong> The dashed box marks where the guard will stand. Stripes show the tiles the guard will see. Pillars block sight.</li>
       <li><strong>Take the prime target and escape.</strong> Step onto treasure to lift it. Bonus items are optional. Ending a turn on the guard’s tile or reaching ${room.alarmLimit ?? ALARM_LIMIT} alarm ends the room.</li>
     </ol>
+    ${room.manor ? '<p class="security-guide">Blue tiles hide you from the guard’s sight. Amber cracks add two alarm on entry. If you stand on a double arch, open Gear to cross the passage.</p>' : ''}
     ${room.security?.length ? '<p class="security-guide">Violet marks show the next camera sweep. Cyan lines show lasers. Smoke hides you from sight. The Pulse Key and relay shut down electronics.</p>' : ''}
     <div class="settings">
       <label><input id="music" type="checkbox" ${save.settings.music ? 'checked' : ''}> Music when sound is on</label>

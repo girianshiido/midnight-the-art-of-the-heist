@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — Blackwood Manor
+
+- Blackwood Manor adds three seeded floors, shadow cover, creaking parquet, and six collectible relics. The Portrait Library holds the Moonstone Reliquary in a hidden cache.
+- The Moth replaces the Clockwork Decoy with Softstep, a single-use gadget that silences two moves.
+- The Manor has an illustrated backdrop, a distinct board palette, terrain markers, and new audio cues.
+- Save version 5 retains earlier campaigns, collections, and expeditions.
+
 ## 0.4.0 — Daily Heist and Night Shift
 
 - Daily Heist offers a deterministic UTC challenge with a sealed kit, full-loot objective, and one detection limit. Replays improve the local turn record. The first successful extraction each day pays the haul.

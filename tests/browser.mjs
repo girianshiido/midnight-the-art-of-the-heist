@@ -241,9 +241,9 @@ async function playRoute(page, entry) {
   assert.ok(route, 'clean route: ' + entry.name);
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
-    else if (action.type === 'relay') {
+    else if (action.type === 'relay' || action.type === 'passage') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
-      await page.locator('[data-gadget="relay"]').tap();
+      await page.locator(`[data-gadget="${action.type}"]`).tap();
     } else await page.keyboard.press(keys[action.direction]);
     await page.waitForTimeout(130);
   }
@@ -281,7 +281,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 4);
+    assert.equal(starting.version, 5);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -330,11 +330,13 @@ async function playReplay(browser) {
   const first = startExpedition(29, 'helix', 'switch');
   const firstRoom = roomForFloor(first.seed, 0, 'helix');
   const ongoing = descend({ ...first, state: { ...first.state, player: firstRoom.exit, carried: 3, status: 'escaped' } });
+  delete ongoing.state.kit.charges.softstep;
+  delete ongoing.state.kit.softstep;
   try {
     await context.addInitScript(run => {
       if (localStorage.getItem('midnight:imperial-museum')) return;
       localStorage.setItem('midnight:imperial-museum', JSON.stringify({
-        version: 3, roomId: 'sapphire', mode: 'expedition', expedition: run, records: {},
+        version: 4, roomId: 'sapphire', mode: 'expedition', expedition: run, records: {},
         settings: { sound: false, music: false, motion: false },
         profile: { bank: 1200, escapes: 1, collection: { 'Star of Orsay': 1 } },
       }));
@@ -397,7 +399,55 @@ async function playReplay(browser) {
     assert.equal(profile.featured, featured);
     await button(page, 'Heist Records').tap();
     assert.match(await page.locator('.replay-records').first().textContent(), /2 floors cleared/);
-    console.log('Resumption of a version 3 heist, daily replay and rewards, gallery display, and Night Shift extraction verified.');
+    console.log('Resumption of a version 4 heist, daily replay and rewards, gallery display, and Night Shift extraction verified.');
+  } finally { await context.close(); }
+}
+
+async function playManor(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Blackwood Manor').tap();
+    await page.locator('#choose-moth').tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.site, 'manor');
+    assert.equal(run.operative, 'moth');
+    assert.equal(await page.locator('body').getAttribute('data-site'), 'manor');
+    assert.ok(await page.locator('#tiles button[aria-label*="shadow cover"]').count());
+    assert.ok(await page.locator('#tiles button[aria-label*="creaking floor"]').count());
+    assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+    await button(page, 'Gear').tap();
+    assert.ok(await page.locator('[data-gadget="softstep"]').isEnabled());
+    assert.equal(await page.locator('[data-gadget="decoy"]').count(), 0);
+    await page.locator('#close').tap();
+
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, 'manor');
+      if (floor === 2) {
+        await page.reload();
+        await page.getByText('Floor 3 of 3', { exact: true }).waitFor();
+        assert.equal(await page.locator('#tiles button[aria-label*="secret passage"]').count(), 2);
+      }
+      await playRoute(page, room);
+      assert.equal((await save(page)).expedition.state.alarm, 0);
+      if (floor < 2) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    const { expedition, profile } = await save(page);
+    assert.equal(expedition, undefined);
+    assert.equal(profile.escapes, 1);
+    assert.equal(profile.collection['The Blackwood Testament'], 1);
+    assert.equal(profile.collection['Moonstone Reliquary'], 1);
+    await button(page, 'Collection').tap();
+    assert.ok(await button(page, 'Display Moonstone Reliquary').isVisible());
+    console.log('Blackwood Manor, save resumption, secret passage, and full-loot extraction verified.');
   } finally { await context.close(); }
 }
 
@@ -409,10 +459,14 @@ try {
     await playExpedition(engine);
     await playHelix(engine);
     await playReplay(engine);
+    await playManor(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
     const engine = await webkit.launch();
-    try { await layout(engine, 'WebKit'); } finally { await engine.close(); }
+    try {
+      await layout(engine, 'WebKit');
+      await playManor(engine);
+    } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }
