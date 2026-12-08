@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b121a">
+  <meta name="description" content="A turn-based Art Deco stealth game. Steal the relic, read the patrol, and disappear.">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>MIDNIGHT — The Art of the Heist</title>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <div>
+        <p class="wordmark">Midnight</p>
+        <p class="tagline">The Art of the Heist</p>
+      </div>
+    </div>
+    <div class="masthead-tools">
+      <button class="tool-button" id="sound" type="button" aria-label="Sound" aria-pressed="false"></button>
+      <button class="tool-button" id="help" type="button" aria-label="Field guide"></button>
+    </div>
+  </header>
+
+  <main class="table">
+    <section class="mission" aria-labelledby="room-title">
+      <p class="eyebrow"><span class="sunburst" aria-hidden="true"></span> Imperial Museum <span class="divider" aria-hidden="true">/</span> <span id="room-number"></span></p>
+      <h1 id="room-title"></h1>
+      <p id="briefing" class="briefing"></p>
+      <div class="objective">
+        <span class="objective-mark" aria-hidden="true"></span>
+        <div><p class="field-label">Prime target</p><p id="target"></p></div>
+        <span class="target-state" id="target-state" aria-label="Target status"></span>
+      </div>
+      <div class="museum-dossier">
+        <p class="field-label">Museum dossier</p>
+        <ol class="room-track" id="room-track" aria-label="Rooms"></ol>
+      </div>
+    </section>
+
+    <section class="play" aria-label="Heist controls">
+      <div class="board-plaque"><span id="wing"></span><span id="loot-mobile"></span><span id="turn"></span></div>
+      <div class="board-frame">
+        <div class="board-inner">
+          <canvas id="board" aria-hidden="true" width="500" height="500"></canvas>
+          <div class="tile-grid" id="tiles" role="group" aria-label="Museum map. Use the arrow keys to move."></div>
+        </div>
+      </div>
+      <div class="turn-panel">
+        <div class="alarm">
+          <span class="field-label">Alarm</span>
+          <div class="segments" id="alarm" role="meter" aria-label="Alarm" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0"></div>
+          <span class="alarm-value" id="alarm-value" aria-hidden="true"></span>
+        </div>
+        <p class="signal" id="signal" role="status" aria-live="polite"></p>
+      </div>
+      <div class="actions">
+        <button id="restart" class="action subtle" type="button"><span class="action-icon" aria-hidden="true"></span><span>Retry</span></button>
+        <button id="wait" class="action primary" type="button"><span class="action-icon" aria-hidden="true"></span><span>Wait a turn</span></button>
+        <button id="rooms" class="action subtle" type="button"><span class="action-icon" aria-hidden="true"></span><span>Rooms</span></button>
+      </div>
+    </section>
+
+    <aside class="intel" aria-label="Tactical information">
+      <div class="loot">
+        <div><p class="field-label">Carried loot</p><p class="loot-value" id="loot-value">0</p></div><i class="coin" aria-hidden="true"></i>
+      </div>
+      <ul class="bag" id="bag"></ul>
+      <div class="intel-panel">
+        <h2>Read the patrol</h2>
+        <ul class="legend">
+          <li><i class="swatch move" aria-hidden="true"></i><span>Available move</span></li>
+          <li><i class="swatch path" aria-hidden="true"></i><span>Guard’s next position</span></li>
+          <li><i class="swatch danger" aria-hidden="true"></i><span>Next turn’s sightline</span></li>
+        </ul>
+        <p class="key-tip"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> Move <kbd>Space</kbd> Wait</p>
+      </div>
+      <div class="intel-panel medals-panel">
+        <h2>Mastery</h2>
+        <p>Escape unseen, take every treasure, and finish within <strong id="par"></strong> turns.</p>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-body">
+      <button id="close" class="tool-button close" type="button" aria-label="Close"></button>
+      <div id="dialog-content"></div>
+    </div>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

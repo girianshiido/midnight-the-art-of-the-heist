@@ -1,0 +1,20 @@
+{
+  "name": "midnight-the-art-of-the-heist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18.0" },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/engine.test.mjs",
+    "build": "npm run typecheck && vite build && node scripts/pwa.mjs",
+    "preview": "vite preview",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.64.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  }
+}

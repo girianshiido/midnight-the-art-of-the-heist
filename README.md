@@ -1,2 +1,45 @@
-# midnight-the-art-of-the-heist
-An Art Deco stealth game set in the Imperial Museum.
+# MIDNIGHT — The Art of the Heist
+
+A turn-based stealth game in the Imperial Museum. Play as the Ghost across five hand-built rooms, from the Sapphire Gallery to the Crown Chamber.
+
+## Play
+
+Move to an orthogonally adjacent tile. Tap the board or use the arrow keys, WASD, or ZQSD. Select **Wait a turn** or press Space on the board to advance the patrol without moving. Every move and wait advances exactly one turn.
+
+Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Contact with the guard ends the attempt. Each sighting adds two points to the eight-point alarm.
+
+Escape to unlock the next room. Each room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
+
+## Development
+
+Requires Node.js 22.18 or newer.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+npm run preview
+```
+
+The build produces `dist/`. Serve it over HTTPS or localhost. The production service worker pre-caches the build for offline play and updates after the previous session closes. No server, account, analytics, or external runtime assets are required.
+
+For browser tests, install the browser binaries, build, then run the suite.
+
+```sh
+npx playwright install chromium webkit
+npm run build
+MIDNIGHT_WEBKIT=1 npm run test:browser
+```
+
+The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the five-room campaign. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
+
+To create a single-page offline edition for desktop browsers, run `node scripts/standalone.mjs MIDNIGHT.html` after the build.
+
+## GitHub Pages
+
+In the repository’s **Settings → Pages**, select **GitHub Actions** as the source. The workflow checks the project and publishes `dist/` on a push to `main`. The build uses a relative base and supports hosting at the repository path.
+
+## Assets
+
+The Imperial Museum backdrop was generated for this game and optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.

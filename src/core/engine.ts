@@ -1,0 +1,119 @@
+export const SIZE = 5;
+export const ALARM_LIMIT = 8;
+export const DIRECTIONS = ['north', 'east', 'south', 'west'] as const;
+export type Direction = typeof DIRECTIONS[number];
+export type Action = { type: 'move'; direction: Direction } | { type: 'wait' };
+export type TreasureKind = 'diamond' | 'scarab' | 'cameo' | 'idol' | 'ruby' | 'mask';
+export type Treasure = { tile: number; name: string; kind: TreasureKind; value: number; target?: true };
+export type PatrolStep = { tile: number; facing: Direction };
+export type Room = {
+  id: string;
+  name: string;
+  wing: string;
+  briefing: string;
+  par: number;
+  start: number;
+  exit: number;
+  walls: readonly number[];
+  patrol: readonly PatrolStep[];
+  treasures: readonly Treasure[];
+};
+export type GameState = {
+  player: number;
+  turn: number;
+  alarm: number;
+  carried: number;
+  status: 'playing' | 'escaped' | 'captured';
+  reason: 'collision' | 'alarm' | null;
+};
+export type TurnEvent = { type: 'loot'; treasure: Treasure } | {
+  type: 'locked' | 'opened' | 'seen' | 'escaped' | 'captured';
+};
+export type Verdict = { turns: number; medals: number; loot: number };
+
+const VECTORS: Record<Direction, readonly [number, number]> = {
+  north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0],
+};
+
+export function tileAt(tile: number, direction: Direction, distance = 1): number | undefined {
+  const [dx, dy] = VECTORS[direction];
+  const x = tile % SIZE + dx * distance;
+  const y = Math.floor(tile / SIZE) + dy * distance;
+  if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return y * SIZE + x;
+}
+
+export function startRoom(room: Room): GameState {
+  return { player: room.start, turn: 0, alarm: 0, carried: 0, status: 'playing', reason: null };
+}
+
+export function guardAt(room: Room, turn: number): PatrolStep {
+  return room.patrol[turn % room.patrol.length];
+}
+
+export function sight(room: Room, step: PatrolStep): number[] {
+  const tiles: number[] = [];
+  for (let distance = 1; distance <= 2; distance++) {
+    const tile = tileAt(step.tile, step.facing, distance);
+    if (tile === undefined || room.walls.includes(tile)) break;
+    tiles.push(tile);
+  }
+  return tiles;
+}
+
+export function hasTarget(room: Room, state: GameState): boolean {
+  return room.treasures.some((treasure, index) => treasure.target && !!(state.carried & (1 << index)));
+}
+
+export function collected(room: Room, state: GameState): Treasure[] {
+  return room.treasures.filter((_, index) => state.carried & (1 << index));
+}
+
+export function destination(room: Room, state: GameState, action: Action): number | undefined {
+  if (state.status !== 'playing') return;
+  if (action.type === 'wait') return state.player;
+  const tile = tileAt(state.player, action.direction);
+  if (tile !== undefined && !room.walls.includes(tile)) return tile;
+}
+
+export function takeTurn(room: Room, previous: GameState, action: Action): { state: GameState; events: TurnEvent[] } {
+  const player = destination(room, previous, action);
+  if (player === undefined) return { state: previous, events: [] };
+
+  const state: GameState = { ...previous, player, turn: previous.turn + 1 };
+  const events: TurnEvent[] = [];
+  const found = room.treasures.findIndex((treasure, index) => treasure.tile === player && !(state.carried & (1 << index)));
+  if (found >= 0) {
+    const treasure = room.treasures[found];
+    state.carried |= 1 << found;
+    events.push({ type: 'loot', treasure });
+    if (treasure.target) events.push({ type: 'opened' });
+  }
+
+  const nextGuard = guardAt(room, state.turn);
+  if (player === guardAt(room, previous.turn).tile || player === nextGuard.tile) {
+    state.reason = 'collision';
+  } else if (sight(room, nextGuard).includes(player)) {
+    state.alarm = Math.min(ALARM_LIMIT, state.alarm + 2);
+    events.push({ type: 'seen' });
+    if (state.alarm === ALARM_LIMIT) state.reason = 'alarm';
+  }
+
+  if (state.reason) {
+    state.status = 'captured';
+    events.push({ type: 'captured' });
+  } else if (player === room.exit && action.type === 'move') {
+    state.status = hasTarget(room, state) ? 'escaped' : 'playing';
+    events.push({ type: state.status === 'escaped' ? 'escaped' : 'locked' });
+  }
+
+  return { state, events };
+}
+
+export function verdict(room: Room, state: GameState): Verdict {
+  const bag = collected(room, state);
+  return {
+    turns: state.turn,
+    loot: bag.reduce((total, treasure) => total + treasure.value, 0),
+    medals: Number(state.alarm === 0) + Number(bag.length === room.treasures.length) + Number(state.turn <= room.par),
+  };
+}

@@ -1,0 +1,334 @@
+import { SIZE, collected, hasTarget, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
+
+export type BoardFrame = {
+  state: GameState;
+  guard: PatrolStep;
+  next: PatrolStep;
+  danger: readonly number[];
+  moves: readonly number[];
+};
+
+const TILE = 100;
+const EXTENT = TILE * SIZE;
+const COLORS = { gold: '#e5c595', ink: '#0c141c', teal: '#9ae1d3', coral: '#ffac8c' };
+const ANGLES = { north: 0, east: Math.PI / 2, south: Math.PI, west: -Math.PI / 2 };
+
+function center(tile: number): [number, number] {
+  return [(tile % SIZE + .5) * TILE, (Math.floor(tile / SIZE) + .5) * TILE];
+}
+
+function poly(ctx: CanvasRenderingContext2D, points: readonly number[], fill: string, stroke?: string) {
+  ctx.beginPath();
+  ctx.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+}
+
+function oval(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {
+  const gradient = ctx.createRadialGradient(x, y, 0, x, y, size);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(1, 'transparent');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(x - size, y - size, size * 2, size * 2);
+}
+
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
+  poly(ctx, [x, y - radius, x + radius, y, x, y + radius, x - radius, y], color);
+}
+
+function random(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number) {
+  const [x, y] = center(tile);
+  const rng = random(tile * 31 + 29627);
+  const light = (tile + Math.floor(tile / 5)) % 2 === 0;
+  const palettes = [
+    ['#2c4151', '#192a38', '#233846', '#152631'],
+    ['#393d52', '#23273d', '#2a3347', '#1d2636'],
+    ['#3b4548', '#222e32', '#333f42', '#1e2c32'],
+    ['#423443', '#271f30', '#362c3c', '#222237'],
+    ['#364153', '#202c3b', '#2b394a', '#1a2934'],
+  ];
+  const palette = palettes[roomIndex % palettes.length];
+  const base = ctx.createLinearGradient(x - 50, y - 50, x + 24, y + 50);
+  base.addColorStop(0, palette[light ? 0 : 2]);
+  base.addColorStop(1, palette[light ? 1 : 3]);
+  ctx.fillStyle = base;
+  ctx.fillRect(x - 50, y - 50, TILE, TILE);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x - 48, y - 48, 96, 96);
+  ctx.clip();
+  for (let i = 0; i < 17; i++) {
+    const start = x - 76 + rng() * 145;
+    ctx.beginPath();
+    ctx.moveTo(start, y - 52);
+    ctx.bezierCurveTo(start - rng() * 45, y - 20, start + rng() * 52, y + 8, start + 35, y + 52);
+    ctx.strokeStyle = i % 4 === 0 ? '#99b3bd18' : '#0a101b43';
+    ctx.lineWidth = .4 + rng() * (i % 4 ? 2.5 : .9);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#090f15';
+  ctx.strokeRect(x - 49.5, y - 49.5, 99, 99);
+  ctx.strokeStyle = '#9b9b861b';
+  ctx.strokeRect(x - 47.5, y - 47.5, 95, 95);
+  for (const [dx, dy] of [[-45, -45], [45, -45], [-45, 45], [45, 45]]) {
+    diamond(ctx, x + dx, y + dy, 3.2, '#c6a57550');
+  }
+}
+
+function wall(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  oval(ctx, x + 1, y + 25, 30, 11, '#080d18b0');
+  ctx.lineWidth = 1;
+  poly(ctx, [x - 30, y + 14, x, y + 27, x + 30, y + 14, x + 30, y + 23, x, y + 36, x - 30, y + 23], '#101925', '#8e7456');
+  poly(ctx, [x, y + 1, x + 30, y + 14, x, y + 27, x - 30, y + 14], '#43505d', '#b69b74');
+  poly(ctx, [x - 18, y - 29, x, y - 22, x, y + 20, x - 18, y + 12], '#414f5d', '#657582');
+  poly(ctx, [x, y - 22, x + 18, y - 29, x + 18, y + 12, x, y + 20], '#1a2636', '#576171');
+  for (const side of [-1, 1]) {
+    for (let offset = 4; offset <= 16; offset += 4) {
+      ctx.fillStyle = side < 0 ? '#a9b5b620' : '#9a815370';
+      ctx.fillRect(x + side * offset, y - 23 - offset / 3, 1.4, 38);
+    }
+  }
+  poly(ctx, [x - 23, y - 32, x, y - 41, x + 23, y - 32, x, y - 22], '#65737c', '#c4aa7d');
+  poly(ctx, [x - 23, y - 32, x, y - 22, x + 23, y - 32, x + 23, y - 26, x, y - 16, x - 23, y - 26], '#4a5460', '#a8855b');
+  diamond(ctx, x, y - 31, 4, '#aab4b8');
+}
+
+function door(ctx: CanvasRenderingContext2D, x: number, y: number, open: boolean) {
+  const edge = open ? COLORS.teal : '#b99a69';
+  glow(ctx, x, y + 13, 52, open ? '#53eab561' : '#b8963725');
+  ctx.fillStyle = '#101a24';
+  ctx.fillRect(x - 26, y - 24, 52, 48);
+  ctx.lineWidth = 2;
+  poly(ctx, [x - 26, y + 24, x - 26, y - 17, x - 16, y - 28, x + 16, y - 28, x + 26, y - 17, x + 26, y + 24],
+    open ? '#123834' : '#202b32', edge);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = edge;
+  ctx.strokeRect(x - 19, y - 15, 38, 35);
+  ctx.fillStyle = edge;
+  ctx.fillRect(x - 31, y + 25, 62, 1);
+  ctx.fillRect(x - 35, y + 29, 70, 1);
+  if (open) poly(ctx, [x, y - 9, x + 12, y + 3, x + 5, y + 3, x + 5, y + 12, x - 5, y + 12, x - 5, y + 3, x - 12, y + 3], edge);
+  else {
+    ctx.strokeRect(x - 4, y - 6, 8, 8);
+    ctx.fillRect(x - 7, y, 14, 10);
+    ctx.fillStyle = COLORS.ink;
+    ctx.fillRect(x - 1, y + 3, 2, 4);
+  }
+  ctx.font = '600 8px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = edge;
+  ctx.fillText('EXIT', x, y + 42);
+}
+
+function jewel(ctx: CanvasRenderingContext2D, x: number, y: number, kind: TreasureKind, target: boolean) {
+  const colors: Record<TreasureKind, [string, string, string]> = {
+    diamond: ['#9df4ff', '#328fba', '#e3feff'], ruby: ['#ff98a8', '#ac4161', '#ffe1dc'],
+    cameo: ['#f5c2a8', '#947770', '#fff0d6'], scarab: ['#f8d78a', '#87703a', '#ffedb5'],
+    idol: ['#e7bf81', '#896948', '#fae5b3'], mask: ['#ffdd9c', '#9c753d', '#fff2bf'],
+  };
+  const [bright, shade, sparkle] = colors[kind];
+  glow(ctx, x, y - 7, 42, target ? bright + '46' : bright + '25');
+  oval(ctx, x, y + 20, 23, 8, '#090e18a0');
+  ctx.lineWidth = 1;
+  poly(ctx, [x - 20, y + 12, x, y + 19, x + 20, y + 12, x + 20, y + 19, x, y + 26, x - 20, y + 19], '#232330', shade);
+  poly(ctx, [x, y + 5, x + 20, y + 12, x, y + 19, x - 20, y + 12], '#4c4a4b', bright);
+  if (kind === 'diamond' || kind === 'ruby') {
+    poly(ctx, [x - 18, y - 12, x - 10, y - 22, x + 10, y - 22, x + 18, y - 12, x, y + 8], bright, sparkle);
+    poly(ctx, [x - 18, y - 12, x - 6, y - 12, x, y + 8], shade);
+    poly(ctx, [x, y + 8, x + 6, y - 12, x + 18, y - 12], shade);
+    poly(ctx, [x - 6, y - 12, x, y - 22, x + 6, y - 12], sparkle);
+  } else if (kind === 'scarab' || kind === 'cameo') {
+    oval(ctx, x, y - 8, 13, 16, shade);
+    oval(ctx, x, y - 8, 11, 14, bright);
+    if (kind === 'cameo') {
+      poly(ctx, [x - 6, y + 2, x - 1, y - 4, x - 5, y - 10, x - 2, y - 17, x + 4, y - 16, x + 6, y - 9, x + 2, y - 4, x + 6, y + 2], sparkle);
+    } else {
+      poly(ctx, [x - 9, y - 10, x, y - 16, x + 9, y - 10, x + 8, y - 4, x, y + 4, x - 8, y - 4], shade);
+      poly(ctx, [x, y - 14, x + 2, y - 6, x, y + 4, x - 2, y - 6], sparkle);
+    }
+  } else if (kind === 'mask') {
+    poly(ctx, [x - 16, y - 19, x - 5, y - 16, x, y - 23, x + 5, y - 16, x + 16, y - 19, x + 12, y - 3, x, y + 5, x - 12, y - 3], bright, sparkle);
+    poly(ctx, [x - 11, y - 11, x - 2, y - 8, x - 7, y - 5], shade);
+    poly(ctx, [x + 11, y - 11, x + 2, y - 8, x + 7, y - 5], shade);
+  } else {
+    poly(ctx, [x - 14, y + 6, x - 9, y - 9, x - 4, y - 9, x - 4, y - 19, x + 1, y - 23, x + 7, y - 18, x + 6, y - 9, x + 10, y - 7, x + 13, y + 6], bright, sparkle);
+    poly(ctx, [x + 1, y - 17, x + 6, y - 12, x + 6, y - 7, x + 12, y + 6, x + 4, y + 6], shade);
+  }
+  if (target) {
+    diamond(ctx, x + 24, y - 24, 4, sparkle);
+    diamond(ctx, x - 25, y - 21, 2, sparkle);
+  }
+}
+
+function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: PatrolStep['facing']) {
+  const isGuard = facing !== undefined;
+  const trim = isGuard ? '#f3a681' : '#a9f3e5';
+  const shadow = isGuard ? '#431f2c' : '#162d38';
+  const fabric = isGuard ? '#69434b' : '#304e5a';
+  oval(ctx, x, y + 24, 24, 10, '#0b1118bb');
+  oval(ctx, x, y + 23, 20, 7, isGuard ? '#e878684b' : '#75f8e477');
+  oval(ctx, x, y + 21, 17, 5, COLORS.ink);
+  ctx.lineWidth = 1.3;
+  poly(ctx, [x - 21, y + 19, x - 15, y - 3, x - 8, y - 10, x + 8, y - 10, x + 15, y - 3, x + 21, y + 19, x, y + 25], shadow, trim);
+  poly(ctx, [x - 15, y - 3, x - 8, y - 10, x, y + 3, x - 5, y + 18, x - 18, y + 18], fabric);
+  poly(ctx, [x + 8, y - 10, x + 15, y - 3, x + 18, y + 18, x + 7, y + 19, x, y + 3], '#1b2634');
+  oval(ctx, x, y - 12, 8, 11, isGuard ? '#aa7864' : '#8db7b0');
+  poly(ctx, [x - 8, y - 10, x + 8, y - 10, x + 4, y - 5, x - 4, y - 5], '#192630');
+  poly(ctx, [x - 18, y - 15, x - 10, y - 20, x - 8, y - 29, x + 8, y - 29, x + 10, y - 20, x + 18, y - 15, x + 12, y - 13, x - 12, y - 13], shadow, trim);
+  poly(ctx, [x - 9, y - 21, x + 9, y - 21, x + 11, y - 18, x - 11, y - 18], trim);
+  if (!isGuard) {
+    poly(ctx, [x - 8, y - 4, x + 2, y, x + 10, y - 5, x + 6, y + 5, x - 3, y + 8], trim);
+    diamond(ctx, x, y + 34, 3.8, trim);
+  } else {
+    diamond(ctx, x + 6, y + 4, 3.4, trim);
+    arrow(ctx, x, y, facing, 37, trim, 8);
+  }
+}
+
+function arrow(ctx: CanvasRenderingContext2D, x: number, y: number, facing: PatrolStep['facing'], distance: number, color: string, size: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ANGLES[facing]);
+  poly(ctx, [0, -distance - size, size, -distance + 3, 0, -distance, -size, -distance + 3], color, '#0e1722');
+  ctx.restore();
+}
+
+function interpolate(from: number, to: number, ratio: number): [number, number] {
+  const [a, b] = center(from);
+  const [x, y] = center(to);
+  return [a + (x - a) * ratio, b + (y - b) * ratio];
+}
+
+export class Board {
+  private floorLayer = document.createElement('canvas');
+  private ctx: CanvasRenderingContext2D;
+  private room?: Room;
+  private frame?: BoardFrame;
+  private animation?: number;
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+    new ResizeObserver(() => {
+      if (this.frame && this.room) this.paint(this.room, this.frame, this.frame, 1);
+    }).observe(canvas);
+  }
+
+  update(room: Room, roomIndex: number, frame: BoardFrame, animated: boolean) {
+    if (this.animation !== undefined) cancelAnimationFrame(this.animation);
+    const previous = this.room === room && animated ? this.frame : undefined;
+    if (this.room !== room) {
+      this.floorLayer.width = this.floorLayer.height = 1000;
+      const ctx = this.floorLayer.getContext('2d')!;
+      ctx.scale(2, 2);
+      for (let tile = 0; tile < SIZE * SIZE; tile++) floor(ctx, tile, roomIndex);
+      this.room = room;
+    }
+    this.frame = frame;
+    if (!previous || document.hidden) {
+      this.paint(room, frame, frame, 1);
+      return;
+    }
+    const start = performance.now();
+    const tick = (now: number) => {
+      const elapsed = Math.min(1, (now - start) / 160);
+      this.paint(room, previous, frame, 1 - (1 - elapsed) ** 3);
+      if (elapsed < 1 && !document.hidden) this.animation = requestAnimationFrame(tick);
+    };
+    this.animation = requestAnimationFrame(tick);
+  }
+
+  private paint(room: Room, previous: BoardFrame, frame: BoardFrame, ratio: number) {
+    const { ctx } = this;
+    const pixels = Math.max(1, Math.round(this.canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+    if (this.canvas.width !== pixels) this.canvas.width = this.canvas.height = pixels;
+    ctx.setTransform(pixels / EXTENT, 0, 0, pixels / EXTENT, 0, 0);
+    ctx.drawImage(this.floorLayer, 0, 0, EXTENT, EXTENT);
+
+    const playing = frame.state.status === 'playing';
+    if (playing) {
+      for (const tile of frame.danger) {
+        const [x, y] = center(tile);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x - 47, y - 47, 94, 94);
+        ctx.clip();
+        ctx.fillStyle = '#a143435a';
+        ctx.fillRect(x - 47, y - 47, 94, 94);
+        ctx.strokeStyle = '#ffa38b40';
+        ctx.lineWidth = 2;
+        for (let n = -90; n < 100; n += 11) {
+          ctx.beginPath();
+          ctx.moveTo(x + n, y + 49);
+          ctx.lineTo(x + n + 96, y - 49);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = '#ef9d85b0';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(x - 47, y - 47, 94, 94);
+      }
+
+      for (const tile of frame.moves) {
+        if (tile === frame.guard.tile || tile === frame.next.tile || frame.danger.includes(tile)) continue;
+        const [x, y] = center(tile);
+        glow(ctx, x, y, 50, '#7fdac22b');
+        ctx.strokeStyle = '#8edaca75';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x - 45, y - 45, 90, 90);
+        diamond(ctx, x, y + 39, 3.3, COLORS.teal);
+      }
+    }
+
+    for (const tile of room.walls) wall(ctx, ...center(tile));
+    door(ctx, ...center(room.exit), hasTarget(room, frame.state));
+    const bag = collected(room, frame.state);
+    for (const item of room.treasures) {
+      if (!bag.includes(item)) jewel(ctx, ...center(item.tile), item.kind, Boolean(item.target));
+      else if (ratio < 1 && !collected(room, previous.state).includes(item)) {
+        const [x, y] = center(item.tile);
+        ctx.globalAlpha = 1 - ratio;
+        for (let i = 0; i < 7; i++) {
+          const angle = i * Math.PI * 2 / 7;
+          diamond(ctx, x + Math.cos(angle) * ratio * 45, y + Math.sin(angle) * ratio * 45, 3, COLORS.gold);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    if (playing) {
+      const [x, y] = center(frame.next.tile);
+      ctx.strokeStyle = COLORS.coral;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.strokeRect(x - 41, y - 41, 82, 82);
+      ctx.setLineDash([]);
+      arrow(ctx, x, y, frame.next.facing, 37, COLORS.coral, 8);
+      poly(ctx, [x - 6, y - 2, x, y - 8, x + 6, y - 2, x, y + 4], '#ffb193bb');
+    }
+    pawn(ctx, ...interpolate(previous.state.player, frame.state.player, ratio));
+    pawn(ctx, ...interpolate(previous.guard.tile, frame.guard.tile, ratio), frame.guard.facing);
+  }
+}
