@@ -1,4 +1,4 @@
-import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, relics, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
+import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -12,11 +12,19 @@ export function featuredRelic(profile: Profile): string {
 }
 
 export function dailyPanel(profile: Profile, day: string): string {
-  const best = profile.dailyBests?.[day];
+  const best = dailyBest(profile, day);
+  const seed = dailySeed(day, 'daily-circuit');
+  const venue = siteName(dailyVenue(seed));
+  const room = roomForFloor(seed, 0, 'daily-circuit');
+  const advice = room.mirrors?.length ? 'Mirrors still turn from Gear.' : room.passage ? 'The secret passage is still usable from Gear.'
+    : room.casino ? 'Read the shutter forecast before you cross.' : room.manor ? 'Keep to the shadows and avoid creaking boards.'
+    : room.security?.length ? 'Time the security sweep. Relays are sealed.' : 'Read the patrol’s next move before crossing.';
+  const paid = best !== undefined || dailyBest(profile, day, 'daily') !== undefined;
   return `<p class="eyebrow">${day} UTC</p><h2 id="dialog-title">Daily Heist</h2>
-    <p>Everyone plays the same floor today. Take every relic and extract without raising the alarm. Gear and relays are sealed.</p>
-    <p class="replay-detail">${best ? `Personal best: ${best} turns. Play again to improve it.` : 'Bank the haul on your first successful extraction. Your best turn count is saved on this device.'}</p>
-    <div class="dialog-actions"><button class="action primary" id="start-daily" type="button" autofocus>${best ? 'Replay daily heist' : 'Start daily heist'}</button>${back}</div>`;
+    <div class="daily-briefing"><span class="field-label">${venue}</span><strong>${room.name}</strong></div>
+    <p>Take every relic with zero alarm. Your kit is sealed. ${advice}</p>
+    <p class="replay-detail">${best !== undefined ? `Personal best · ${best} turns.` : paid ? 'Today’s haul is already banked. Set a time on the new route.' : 'The first extraction banks the haul. The best time is saved on this device.'}</p>
+    <div class="dialog-actions"><button class="action primary" id="start-daily" type="button" autofocus>${best !== undefined ? 'Replay daily heist' : 'Start daily heist'}</button>${back}</div>`;
 }
 
 export function shiftPanel(profile: Profile): string {
@@ -63,7 +71,9 @@ export function tourPanel(profile: Profile): string {
 export function recordsPanel(profile: Profile): string {
   const best = profile.bestNightShift;
   const original = profile.bestShift;
-  const days = Object.entries(profile.dailyBests ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
+  const recent = (records: Record<string, number> = {}) => Object.entries(records).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
+  const days = recent(profile.dailyCircuitBests);
+  const earlier = recent(profile.dailyBests);
   return `<h2 id="dialog-title">Heist Records</h2>
     <section class="replay-records"><h3>Night Shift</h3>
       <p>${best ? `${best.floors} floors cleared · ${number.format(best.loot)} loot extracted` : 'Extract in Night Shift to set a record.'}</p>
@@ -75,8 +85,10 @@ export function recordsPanel(profile: Profile): string {
     </section>
     ${profile.bestLastCall ? `<section class="replay-records"><h3>Last Call</h3><p>${profile.bestLastCall} turns</p></section>` : ''}
     <section class="replay-records"><h3>Daily Heist</h3>
-      ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><time datetime="${day}">${day}</time><strong>${turns} turns</strong></li>`).join('')}</ol>`
+      ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><span><time datetime="${day}">${day}</time><small>${siteName(dailyVenue(dailySeed(day, 'daily-circuit')))}</small></span><strong>${turns} turns</strong></li>`).join('')}</ol>`
         : '<p>Your successful daily extractions appear here.</p>'}
+      ${earlier.length ? `<details class="daily-archive"><summary>Original daily records</summary><ol class="daily-records">${earlier.map(([day, turns]) =>
+        `<li><time datetime="${day}">${day}</time><strong>${turns} turns</strong></li>`).join('')}</ol></details>` : ''}
     </section>
     <div class="dialog-actions">${back}</div>`;
 }

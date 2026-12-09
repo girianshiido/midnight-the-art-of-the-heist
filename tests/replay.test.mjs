@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collected } from '../src/core/engine.ts';
 import {
-  canDescend, cleanEscapeExists, dailySeed, dayKey, descend, floorLabel, floorsFor,
+  canDescend, cleanEscapeExists, dailySeed, dailyVenue, dayKey, descend, floorLabel, floorsFor,
   priorHaul, roomForFloor, secureExpedition, shiftServices, startDailyExpedition, startExpedition, validDay,
 } from '../src/core/expedition.ts';
 
@@ -26,13 +26,14 @@ test('the daily heist rolls over at UTC midnight and is deterministic across cli
   assert.equal(validDay('2028-02-29'), true);
   assert.deepEqual(startDailyExpedition(before), startDailyExpedition(dayKey(new Date('2026-12-08T22:00:00Z'))));
   assert.equal(floorsFor('daily'), 1);
+  assert.equal(floorsFor('daily-circuit'), 1);
 });
 
-test('daily heists require a clean full-loot route without equipment or relays', () => {
+test('original daily heists require a clean full-loot route without equipment or relays', () => {
   const variants = new Set();
   for (let day = 0; day < 45; day++) {
     const key = dayKey(new Date(Date.UTC(2026, 11, 1 + day)));
-    const run = startDailyExpedition(key);
+    const run = startDailyExpedition(key, 'daily');
     const room = roomForFloor(run.seed, run.floor, run.site);
     assert.ok(cleanEscapeExists(room), key);
     assert.equal(room.allLoot, true);
@@ -52,14 +53,14 @@ test('a daily retry can improve the turn record, while only the first clear pays
   assert.ok(first.bank > 0);
   assert.equal(improved.bank, first.bank);
   assert.deepEqual(improved.collection, first.collection);
-  assert.equal(improved.dailyBests[run.day], 16);
-  assert.equal(slower.dailyBests[run.day], 16);
+  assert.equal(improved.dailyCircuitBests[run.day], 16);
+  assert.equal(slower.dailyCircuitBests[run.day], 16);
   assert.equal(canDescend(cleared(run)), false);
   const next = startDailyExpedition('2026-12-09');
   const following = secureExpedition(slower, cleared(next));
   assert.ok(following.bank > first.bank);
-  assert.equal(following.dailyBests[run.day], 16);
-  assert.equal(following.dailyBests[next.day], 20);
+  assert.equal(following.dailyCircuitBests[run.day], 16);
+  assert.equal(following.dailyCircuitBests[next.day], 20);
 });
 
 test('the original Night Shift alternates sites and carries alarm, kit and escrow past the first circuit', () => {
@@ -169,4 +170,45 @@ test('the expanded route keeps its own extracted-depth record, with loot breakin
   const captured = { ...deep, state: { ...deep.state, status: 'captured' } };
   assert.equal(secureExpedition(first, captured), first);
   assert.equal(secureExpedition(first, cleared(deep)).bestNightShift.floors, 2);
+});
+
+
+test('the expanded daily calendar alternates tiers without repeating a site in a five-day rotation', () => {
+  const block = new Set();
+  for (let offset = 0; offset < 100; offset++) {
+    const day = dayKey(new Date(Date.UTC(2026, 11, 9 + offset)));
+    const run = startDailyExpedition(day);
+    assert.equal(run.site, 'daily-circuit');
+    assert.equal(run.seed, dailySeed(day, run.site));
+    block.add(dailyVenue(run.seed));
+    assert.equal(block.size, offset % 5 + 1);
+    if (offset % 5 === 4) block.clear();
+    const room = roomForFloor(run.seed, 0, run.site);
+    assert.deepEqual(room, roomForFloor(run.seed, 0, run.site));
+    assert.equal(room.allLoot, true);
+    assert.equal(room.alarmLimit, 2);
+    assert.equal(room.relay, undefined);
+    assert.ok(cleanEscapeExists(room), `A clean full-loot route on ${day}`);
+    assert.ok(Object.values(run.state.kit.charges).every(charge => charge === 0));
+    if (offset === 0) assert.equal(room.id, 'palace-ballroom');
+    if (offset === 8) assert.equal(room.id, 'manor-library');
+  }
+});
+
+test('each daily date pays once across both calendars while keeping their records distinct', () => {
+  const day = '2026-12-09';
+  const original = startDailyExpedition(day, 'daily');
+  const current = startDailyExpedition(day);
+  assert.notEqual(current.seed, original.seed);
+  const oldFirst = secureExpedition(empty, cleared(original, 20));
+  const twoRecords = secureExpedition(oldFirst, cleared(current, 22));
+  assert.deepEqual(twoRecords.dailyBests, { [day]: 20 });
+  assert.deepEqual(twoRecords.dailyCircuitBests, { [day]: 22 });
+  assert.equal(twoRecords.bank, oldFirst.bank);
+  assert.deepEqual(twoRecords.collection, oldFirst.collection);
+  const newFirst = secureExpedition(empty, cleared(current, 22));
+  const lateLegacy = secureExpedition(newFirst, cleared(original, 18));
+  assert.equal(lateLegacy.bank, newFirst.bank);
+  assert.deepEqual(lateLegacy.collection, newFirst.collection);
+  assert.deepEqual(lateLegacy.dailyBests, { [day]: 18 });
 });

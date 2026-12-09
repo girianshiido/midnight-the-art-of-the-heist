@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 — Daily Heist rotation
+
+- Daily Heist now rotates through all five venues on the UTC calendar. The briefing identifies the room, and records show its venue.
+- All relics are required and one detection ends the attempt. Environmental mirror and passage actions still work with sealed gear.
+- Original daily saves keep their layout and records. The haul pays once per UTC date across both calendars.
+
 ## 0.11.0 — Double patrols
 
 - Crossed Watches and Double Reflection add an independent silver guard. The Decoy only turns the copper guard, and the board forecasts both patrols.

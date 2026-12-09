@@ -14,8 +14,9 @@ export const MAX_CHARGES = 1;
 export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift', ...TRIAL_SITES] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift', ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
+export type DailySite = 'daily' | 'daily-circuit';
 export type Operative = 'ghost' | 'switch' | 'moth';
 export type Haul = { value: number; relics: Record<string, number> };
 export type ShiftService = 'alarm' | Gadget;
@@ -31,7 +32,7 @@ export type Profile = {
   helixClears?: number; contractClears?: number;
   bestLastCall?: number;
   trialBests?: Partial<Record<TrialSite, TrialRecord>>;
-  dailyBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
+  dailyBests?: Record<string, number>; dailyCircuitBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
 };
 
 export const SHIFT_ROUTE = ['museum', 'helix', 'manor', 'casino', 'palace'] as const;
@@ -80,8 +81,26 @@ export function validDay(day: unknown): day is string {
   return !Number.isNaN(parsed.getTime()) && dayKey(parsed) === day;
 }
 
-export function dailySeed(day: string): number {
-  return Math.imul(Date.parse(day + 'T00:00:00Z') / 86_400_000, 0x9e3779b9) >>> 0;
+export function isDaily(site?: Site): site is DailySite {
+  return site === 'daily' || site === 'daily-circuit';
+}
+
+export function dailySeed(day: string, site: DailySite = 'daily'): number {
+  const utcDay = Date.parse(day + 'T00:00:00Z') / 86_400_000;
+  // The ordinal is nonnegative for the four-digit years accepted by validDay.
+  return site === 'daily-circuit' ? utcDay + 719528 : Math.imul(utcDay, 0x9e3779b9) >>> 0;
+}
+
+export function dailyVenue(seed: number) {
+  return SHIFT_ROUTE[seed % SHIFT_ROUTE.length];
+}
+
+function dailyRecordKey(site: DailySite): 'dailyBests' | 'dailyCircuitBests' {
+  return site === 'daily' ? 'dailyBests' : 'dailyCircuitBests';
+}
+
+export function dailyBest(profile: Profile, day: string, site: DailySite = 'daily-circuit'): number | undefined {
+  return profile[dailyRecordKey(site)]?.[day];
 }
 
 export function floorsFor(site?: Site): number {
@@ -91,7 +110,7 @@ export function floorsFor(site?: Site): number {
 }
 
 export function sealedKit(site?: Site): boolean {
-  return site === 'contract' || site === 'daily' || site === 'last-call' || (isTrial(site) && !TRIALS[site].gadget);
+  return site === 'contract' || isDaily(site) || site === 'last-call' || (isTrial(site) && !TRIALS[site].gadget);
 }
 
 export function siteName(site?: Site): string {
@@ -103,7 +122,8 @@ export function siteName(site?: Site): string {
     case 'palace': return 'Palace of Masks';
     case 'last-call': return 'Last Call';
     case 'contract': return 'Clean Circuit';
-    case 'daily': return 'Daily Heist';
+    case 'daily':
+    case 'daily-circuit': return 'Daily Heist';
     case 'endless':
     case 'night-shift': return 'Night Shift';
     case 'tour': return 'The Grand Tour';
@@ -112,7 +132,7 @@ export function siteName(site?: Site): string {
 }
 
 export function floorLabel(run: Expedition): string {
-  if (run.site === 'daily') return `Daily Heist · ${run.day}`;
+  if (isDaily(run.site)) return `Daily Heist · ${run.day}`;
   if (run.site === 'contract' || run.site === 'last-call' || isTrial(run.site)) return 'Contract';
   if (endlessSite(run.site)) return `Floor ${run.floor + 1}`;
   return `Floor ${run.floor + 1} of ${floorsFor(run.site)}`;
@@ -240,6 +260,21 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     }
     return { ...cleanCircuit, name: helix[1].name };
   }
+  if (site === 'daily-circuit') {
+    const venue = dailyVenue(seed);
+    const tier = seed % 2 ? 1 : 2;
+    const strict = (room: Room): Room => ({
+      ...room, allLoot: true, alarmLimit: 2, relay: undefined,
+      briefing: 'Take every relic. A single detection ends the daily heist.',
+    });
+    const floorSeed = Math.imul(seed, 0x9e3779b9) >>> 0;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const room = strict(roomForFloor((floorSeed + attempt) >>> 0, tier, venue));
+      if (cleanEscapeExists(room)) return room;
+    }
+    const fallback = { museum: rooms[4], helix: cleanCircuit, manor: manor[2], casino: lastCall, palace: palace[2] };
+    return strict(fallback[venue]);
+  }
   if (site === 'endless') {
     const block = Math.floor(floor / 4);
     const position = floor % 4;
@@ -313,12 +348,12 @@ function newExpedition(seed: number, site: Site, operative: Operative): Expediti
   return { seed, site, operative, floor: 0, masks: [], state, ...(site === 'tour' ? { tourTurns: 0 } : {}) };
 }
 
-export function startExpedition(seed: number, site: Exclude<Site, 'daily'> = 'museum', operative: Operative = 'ghost'): Expedition {
+export function startExpedition(seed: number, site: Exclude<Site, DailySite> = 'museum', operative: Operative = 'ghost'): Expedition {
   return newExpedition(seed, site, operative);
 }
 
-export function startDailyExpedition(day: string): Expedition {
-  return { ...newExpedition(dailySeed(day), 'daily', 'ghost'), day };
+export function startDailyExpedition(day: string, site: DailySite = 'daily-circuit'): Expedition {
+  return { ...newExpedition(dailySeed(day, site), site, 'ghost'), day };
 }
 
 export function canDescend(run: Expedition): boolean {
@@ -369,10 +404,11 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
   if (run.state.status !== 'escaped') return profile;
   const trial = isTrial(run.site) ? run.site : undefined;
   const previousTrial = trial ? profile.trialBests?.[trial] : undefined;
-  const previousDaily = run.day && run.site === 'daily' ? profile.dailyBests?.[run.day] : undefined;
+  const paidDaily = run.day && isDaily(run.site)
+    && (dailyBest(profile, run.day, 'daily') !== undefined || dailyBest(profile, run.day) !== undefined);
   const haul = addLoot(priorHaul(run), collected(room, run.state));
   const collection = { ...profile.collection };
-  const firstClear = previousDaily === undefined && previousTrial === undefined;
+  const firstClear = !paidDaily && previousTrial === undefined;
   if (firstClear) {
     for (const [name, count] of Object.entries(haul.relics)) collection[name] = (collection[name] ?? 0) + count;
   }
@@ -385,9 +421,10 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
   if (run.site === 'helix' && !canDescend(run)) updated.helixClears = (profile.helixClears ?? 0) + 1;
   if (run.site === 'last-call') updated.bestLastCall = Math.min(profile.bestLastCall ?? Infinity, run.state.turn);
   if (run.site === 'contract') updated.contractClears = (profile.contractClears ?? 0) + 1;
-  if (run.site === 'daily' && run.day) {
-    const best = profile.dailyBests?.[run.day] ?? Infinity;
-    if (run.state.turn < best) updated.dailyBests = { ...profile.dailyBests, [run.day]: run.state.turn };
+  if (isDaily(run.site) && run.day) {
+    const best = dailyBest(profile, run.day, run.site) ?? Infinity;
+    const key = dailyRecordKey(run.site);
+    if (run.state.turn < best) updated[key] = { ...profile[key], [run.day]: run.state.turn };
   }
   if (endlessSite(run.site)) {
     const floors = run.floor + 1;

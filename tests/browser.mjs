@@ -6,7 +6,7 @@ import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
 import { DIRECTIONS, takeTurn, tileAt } from '../src/core/engine.ts';
-import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
+import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -311,7 +311,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 11);
+    assert.equal(starting.version, 12);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -372,7 +372,7 @@ async function playReplay(browser) {
       }));
     }, ongoing);
     const page = await context.newPage();
-    await page.clock.setFixedTime(new Date('2026-12-08T23:30:00Z'));
+    await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
     await page.goto(url);
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 2 of 3');
     await button(page, 'Hideout').tap();
@@ -384,14 +384,14 @@ async function playReplay(browser) {
     await button(page, 'Daily Heist').tap();
     await button(page, 'Start daily heist').tap();
     const firstDaily = (await save(page)).expedition;
-    const dailyRoom = roomForFloor(firstDaily.seed, 0, 'daily');
+    const dailyRoom = roomForFloor(firstDaily.seed, 0, 'daily-circuit');
     assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
     assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
     await playRoute(page, dailyRoom);
     await button(page, 'Extract').tap();
     const dailySave = await save(page);
     assert.ok(dailySave.profile.bank > 1200);
-    assert.ok(dailySave.profile.dailyBests[firstDaily.day]);
+    assert.ok(dailySave.profile.dailyCircuitBests[firstDaily.day]);
     await button(page, 'Heist Records').tap();
     assert.equal(await page.locator('.daily-records time').first().textContent(), firstDaily.day);
     await button(page, 'Back to Hideout').tap();
@@ -749,6 +749,54 @@ async function playTrialContracts(browser) {
   } finally { await context.close(); }
 }
 
+async function playDailyPassage(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  const legacy = startDailyExpedition('2026-12-16', 'daily');
+  const profile = { bank: 1000, escapes: 1, collection: {}, dailyBests: { '2026-12-15': 30 } };
+  try {
+    await context.addInitScript(snapshot => {
+      if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
+    }, {
+      version: 11, roomId: 'sapphire', mode: 'expedition', records: {}, profile, expedition: legacy,
+      settings: { sound: false, music: false, motion: false },
+    });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-17T00:01:00Z'));
+    await page.goto(url);
+    assert.equal(await page.locator('#room-title').textContent(), roomForFloor(legacy.seed, 0, 'daily').name);
+    await button(page, 'Hideout').tap();
+    assert.match(await page.locator('#dialog-content').textContent(), /Daily Heist · 2026-12-16 saved/);
+    await button(page, 'Abandon expedition').tap();
+    await button(page, 'Abandon').tap();
+
+    await button(page, 'Daily Heist').tap();
+    assert.match(await page.locator('.daily-briefing').textContent(), /Blackwood Manor/);
+    await button(page, 'Start daily heist').tap();
+    const run = (await saved(page)).expedition;
+    const room = roomForFloor(run.seed, 0, run.site);
+    assert.equal(room.id, 'manor-library');
+    assert.ok(cleanRoute(room).some(action => action.type === 'passage'));
+    await playRoute(page, room, true);
+    await button(page, 'Extract').tap();
+    const after = await saved(page);
+    assert.ok(after.profile.bank > profile.bank);
+    assert.deepEqual(after.profile.dailyBests, profile.dailyBests);
+    assert.ok(after.profile.dailyCircuitBests['2026-12-17']);
+
+    await button(page, 'Daily Heist').tap();
+    await page.clock.setFixedTime(new Date('2026-12-18T00:00:00Z'));
+    await button(page, 'Replay daily heist').tap();
+    assert.match(await page.locator('.daily-briefing').textContent(), /Royal Casino/);
+    assert.equal((await saved(page)).expedition, undefined);
+    console.log('Legacy daily save, sealed-kit passage, and midnight menu rollover verified.');
+  } finally { await context.close(); }
+}
+
 async function playUpdate(browser) {
   const context = await browser.newContext();
   try {
@@ -793,6 +841,7 @@ try {
     await playPalace(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
+    await playDailyPassage(engine);
     await playUpdate(engine);
   } finally { await engine.close(); }
 
@@ -806,6 +855,7 @@ try {
       await playPalace(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
+      await playDailyPassage(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

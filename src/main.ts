@@ -5,7 +5,7 @@ import {
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { isTrial, TRIAL_SITES } from './content/contracts';
-import { canDescend, dayKey, descend, floorLabel, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
+import { canDescend, dailyBest, dayKey, descend, floorLabel, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
 import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel, trialPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
@@ -115,11 +115,11 @@ function floorPrompt(site?: Site): string {
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
   if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
+  if (isDaily(site)) return 'Take every relic. A single detection ends the daily heist.';
   if (room.mirrors?.length) return room.security?.some(device => device.kind === 'laser')
     ? 'A laser covers the exit. Turn its mirror to redirect it.' : 'Mirrors bend sightlines. Turn them from Gear.';
   if (room.casino) return 'Cross the open gaps. Brass bars block the next move.';
   if (room.manor) return 'Hide in shadows. Creaking boards raise the alarm.';
-  if (site === 'daily') return 'Take every relic. A single detection ends the daily heist.';
   if (room.security?.length) return 'Violet squares show cameras. Cyan lines show live lasers.';
   if (site) return 'Take the prime target. Gear holds three single-use gadgets.';
   return 'Tap a neighboring tile. Stripes show the guard’s next sightline.';
@@ -128,8 +128,8 @@ function floorPrompt(site?: Site): string {
 function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost', day = dayKey()) {
   if (!save.expedition && ((site === 'tour' && !tourUnlocked(save.profile))
     || (site === 'last-call' && !lastCallUnlocked(save.profile)))) return;
-  const run = save.expedition ?? (site === 'daily'
-    ? startDailyExpedition(day)
+  const run = save.expedition ?? (isDaily(site)
+    ? startDailyExpedition(day, site)
     : startExpedition(crypto.getRandomValues(new Uint32Array(1))[0], site, operative));
   save.expedition = run;
   save.mode = 'expedition';
@@ -197,7 +197,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   element('creak-legend').hidden = !room.creaks?.length;
   element('passage-legend').hidden = !room.passage;
   element('room-title').textContent = room.name;
-  element('room-number').textContent = run ? run.site === 'daily' ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
+  element('room-number').textContent = run ? isDaily(run.site) ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
   if (room.turnLimit !== undefined) element('room-number').textContent = `Contract · ${Math.max(0, room.turnLimit - state.turn)} turns left`;
   element('room-number').classList.toggle('deadline', room.turnLimit !== undefined && room.turnLimit - state.turn <= 4);
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
@@ -361,14 +361,14 @@ function showResult() {
       const value = secured.bank - save.profile.bank;
       const openedLastCall = !lastCallUnlocked(save.profile) && lastCallUnlocked(secured);
       const openedTour = !tourUnlocked(save.profile) && tourUnlocked(secured);
-      const note = run.site === 'daily' && run.day
-        ? `Extracted in ${state.turn} turns. Best for ${run.day}: ${secured.dailyBests?.[run.day]} turns.`
+      const note = isDaily(run.site) && run.day
+        ? `Extracted in ${state.turn} turns. Best for ${run.day}: ${dailyBest(secured, run.day, run.site)} turns.`
         : run.site === 'tour' && !next
           ? `Grand Tour complete. ${number.format(value)} secured in ${(run.tourTurns ?? 0) + state.turn} turns.`
           : `${number.format(value)} secured. Your collection has been updated.`;
       const proceeds = isTrial(run.site)
         ? `${room.name} cleared in ${state.turn} turns with ${state.alarm} alarm.${value > 0 ? ` ${number.format(value)} loot secured.` : ''}`
-        : run.site === 'daily' && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
+        : isDaily(run.site) && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
       save.profile = secured;
       finishExpedition(proceeds + (openedTour ? ' The Grand Tour is now open.' : '')
         + (openedLastCall ? ' Last Call is now open at Royal Casino.' : ''));
@@ -478,12 +478,7 @@ function showHideout(notice = '') {
     element('start-contract').addEventListener('click', () => enterExpedition('contract'));
     element('back-hideout').addEventListener('click', () => showHideout());
   });
-  element('select-daily')?.addEventListener('click', () => {
-    const day = dayKey();
-    showDialog(dailyPanel(save.profile, day));
-    element('start-daily').addEventListener('click', () => enterExpedition('daily', 'ghost', day));
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
+  element('select-daily')?.addEventListener('click', showDaily);
   element('select-shift')?.addEventListener('click', () => {
     showDialog(shiftPanel(save.profile), true);
     for (const operative of ['ghost', 'switch', 'moth'] as const) {
@@ -505,6 +500,16 @@ function showHideout(notice = '') {
   });
   element('show-records').addEventListener('click', roomSelect);
   element('show-collection').addEventListener('click', () => showCollection());
+}
+
+function showDaily() {
+  const day = dayKey();
+  showDialog(dailyPanel(save.profile, day), true);
+  element('start-daily').addEventListener('click', () => {
+    if (dayKey() !== day) showDaily();
+    else enterExpedition('daily-circuit', 'ghost', day);
+  });
+  element('back-hideout').addEventListener('click', () => showHideout());
 }
 
 function showCasino() {

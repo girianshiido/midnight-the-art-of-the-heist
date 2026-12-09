@@ -525,3 +525,14 @@ dialog.hideout-scene {
 #help.update-ready { color: var(--gold); border-color: var(--gold); font-size: 10px; font-weight: 750; }
 .game-update { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .game-update .action { margin-top: 6px; min-width: 9em; }
+
+.daily-briefing {
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  background: #101823b0;
+}
+.daily-briefing strong { display: block; margin-top: 3px; font-size: 15px; }
+.daily-records small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.daily-archive { margin-top: 8px; }
+.daily-archive summary { min-height: 44px; align-content: center; color: var(--gold); cursor: pointer; }

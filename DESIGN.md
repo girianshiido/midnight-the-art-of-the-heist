@@ -38,7 +38,9 @@ Clean Circuit is a fixed single-floor contract. Both relics are required, one de
 
 ## Daily Heist and Night Shift
 
-The UTC day keys a deterministic floor through the seeded generator. The daily solver checks the floor with sealed relays and the player must extract every relic without raising the alarm. The best successful turn count is stored by UTC date. The first extraction pays the haul, and further attempts compete for turns. A saved attempt stays on its original date.
+The UTC date maps to an ordinal. Its remainder modulo five selects the venue, while its parity alternates the tier on successive visits to a venue. The ordinal determines a seeded layout with all relics required, sealed relays and a one-detection limit. Each candidate is checked for clean full-loot extraction, including environmental actions where needed. Each venue has an authored fallback under the same rules.
+
+The original daily generator remains available to resume old saves. An expedition stores its day and calendar. The records are separate because the layouts differ. The first successful extraction per UTC date pays once across both calendars.
 
 Night Shift follows a repeating five-site itinerary. The second circuit uses intermediate rooms. From the third circuit, the palace ballroom requires both relics. Each floor has a clean full-loot route without gadgets. Alarm and charges carry between floors. On every fifth cleared floor, continuing can restore one charge for the selected operative or reduce the alarm by two. With no service selected, descent carries the current resources. Choosing a service preserves the full unsecured haul.
 

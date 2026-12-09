@@ -1,12 +1,12 @@
 import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine';
 import { rooms } from '../content/rooms';
 import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts';
-import { SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
+import { SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
 
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 11;
+  version: 12;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -66,7 +66,7 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
     || !integer(run.seed, 0, 0xffffffff) || !integer(run.floor, 0, floorsFor(run.site) - 1)
     || !Array.isArray(run.masks)) return false;
 
-  if (run.site === 'daily' ? !validDay(run.day) || run.seed !== dailySeed(run.day) : run.day !== undefined) return false;
+  if (isDaily(run.site) ? !validDay(run.day) || run.seed !== dailySeed(run.day, run.site) : run.day !== undefined) return false;
   if (endlessSite(run.site)) {
     if (run.masks.length || !validEscrow(run.escrow, run.floor)) return false;
   } else if (run.masks.length !== run.floor || run.escrow !== undefined || !run.masks.every((carried, floor) => {
@@ -87,14 +87,14 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
 export function load(): Save {
   const empty: Save = {
-    version: 11, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 12, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 11)) return empty;
+    if (!integer(value.version, 1, 12)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -137,9 +137,11 @@ export function load(): Save {
         && integer(tour.turns, floorsFor('tour'))) {
         empty.profile.bestTour = { loot: tour.loot, alarm: tour.alarm, turns: tour.turns };
       }
-      for (const [day, turns] of Object.entries(value.profile?.dailyBests ?? {})) {
-        if (!validDay(day) || !integer(turns, 1)) continue;
-        (empty.profile.dailyBests ??= {})[day] = turns;
+      for (const key of ['dailyBests', 'dailyCircuitBests'] as const) {
+        for (const [day, turns] of Object.entries(value.profile?.[key] ?? {})) {
+          if (!validDay(day) || !integer(turns, 1)) continue;
+          (empty.profile[key] ??= {})[day] = turns;
+        }
       }
       if (validExpedition(value.expedition)) {
         empty.expedition = value.expedition;
