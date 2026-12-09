@@ -4,8 +4,9 @@ import {
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
+import { isTrial, TRIAL_SITES } from './content/contracts';
 import { canDescend, dayKey, descend, floorLabel, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
-import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel } from './ui/expedition';
+import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel, trialPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
@@ -101,6 +102,9 @@ function setRoom(index: number, resume = false) {
 }
 
 function floorPrompt(site?: Site): string {
+  if (site === 'quick-change') return 'All three relics. One Blink. Eighteen turns.';
+  if (site === 'silent-library') return 'Save Softstep for the passage to the cache.';
+  if (site === 'prism-lock') return 'Turn the mirror to clear the exit. Zero alarm required.';
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
   if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
@@ -187,10 +191,12 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   element('passage-legend').hidden = !room.passage;
   element('room-title').textContent = room.name;
   element('room-number').textContent = run ? run.site === 'daily' ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
+  if (room.turnLimit !== undefined) element('room-number').textContent = `Contract · ${Math.max(0, room.turnLimit - state.turn)} turns left`;
+  element('room-number').classList.toggle('deadline', room.turnLimit !== undefined && room.turnLimit - state.turn <= 4);
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
-  element('briefing').textContent = run && !room.manor && !room.casino && !room.mirrors?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
+  element('briefing').textContent = run && !isTrial(run.site) && !room.manor && !room.casino && !room.mirrors?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
   element('wing').textContent = room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}${run?.tourTurns ? ` · ${run.tourTurns + state.turn} total` : ''}`;
@@ -270,6 +276,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
 }
 
 function message(events: readonly TurnEvent[], action: Action): string {
+  if (state.reason === 'time') return 'Out of turns. The exit has closed.';
   if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : room.alarmLimit === 2 ? 'This heist required zero alarm.' : 'The alarm reached its limit.';
   if (state.status === 'escaped') return 'You slipped out with the loot.';
   if (events.some(event => event.type === 'laser')) return 'Laser tripped. Alarm increased by two.';
@@ -332,7 +339,7 @@ function showResult() {
   const run = activeRun();
   if (run) {
     const next = canDescend(run) ? roomForFloor(run.seed, run.floor + 1, run.site) : undefined;
-    showDialog(expeditionResult(run, totalHaul(), next));
+    showDialog(expeditionResult(run, room, totalHaul(), next));
     element('descend')?.addEventListener('click', () => {
       const choice = dialogContent.querySelector<HTMLInputElement>('[name="shift-service"]:checked')?.value;
       save.expedition = descend(run, room, choice ? choice as ShiftService : undefined);
@@ -348,7 +355,9 @@ function showResult() {
         : run.site === 'tour' && !next
           ? `Grand Tour complete. ${number.format(value)} secured in ${(run.tourTurns ?? 0) + state.turn} turns.`
           : `${number.format(value)} secured. Your collection has been updated.`;
-      const proceeds = run.site === 'daily' && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
+      const proceeds = isTrial(run.site)
+        ? `${room.name} cleared in ${state.turn} turns with ${state.alarm} alarm.${value > 0 ? ` ${number.format(value)} loot secured.` : ''}`
+        : run.site === 'daily' && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
       save.profile = secured;
       finishExpedition(proceeds + (openedTour ? ' The Grand Tour is now open.' : '')
         + (openedLastCall ? ' Last Call is now open at Royal Casino.' : ''));
@@ -446,6 +455,13 @@ function showHideout(notice = '') {
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-casino')?.addEventListener('click', showCasino);
+  element('select-trials')?.addEventListener('click', () => {
+    showDialog(trialPanel(save.profile), true);
+    for (const id of TRIAL_SITES) {
+      dialogContent.querySelector(`[data-trial="${id}"]`)?.addEventListener('click', () => enterExpedition(id));
+    }
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
   element('select-contract')?.addEventListener('click', () => {
     showDialog(contractPanel(save.profile));
     element('start-contract').addEventListener('click', () => enterExpedition('contract'));

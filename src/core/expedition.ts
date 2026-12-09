@@ -3,6 +3,7 @@ import { cleanCircuit, helix } from '../content/helix.ts';
 import { manor } from '../content/manor.ts';
 import { casino, lastCall } from '../content/casino.ts';
 import { palace } from '../content/palace.ts';
+import { TRIALS, TRIAL_SITES, isTrial, type TrialSite } from '../content/contracts.ts';
 import {
   DIRECTIONS, GADGETS, SIZE, collected, electronicSight, startRoom, takeTurn, tileAt, turnPhase,
   type Action, type Direction, type Gadget, type GameState, type Kit, type Room,
@@ -13,12 +14,13 @@ export const MAX_CHARGES = 1;
 export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift'] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift', ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
 export type Operative = 'ghost' | 'switch' | 'moth';
 export type Haul = { value: number; relics: Record<string, number> };
 export type ShiftService = 'alarm' | Gadget;
 export type ShiftRecord = { floors: number; loot: number };
+export type TrialRecord = { turns: number; alarm: number };
 export type TourRecord = { loot: number; alarm: number; turns: number };
 export type Expedition = {
   seed: number; site?: Site; operative?: Operative; day?: string;
@@ -28,6 +30,7 @@ export type Profile = {
   bank: number; escapes: number; collection: Record<string, number>;
   helixClears?: number; contractClears?: number;
   bestLastCall?: number;
+  trialBests?: Partial<Record<TrialSite, TrialRecord>>;
   dailyBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
 };
 
@@ -84,14 +87,15 @@ export function dailySeed(day: string): number {
 export function floorsFor(site?: Site): number {
   if (endlessSite(site)) return Infinity;
   if (site === 'tour') return TOUR_ROUTE.length;
-  return sealedKit(site) ? 1 : FLOOR_COUNT;
+  return isTrial(site) || sealedKit(site) ? 1 : FLOOR_COUNT;
 }
 
 export function sealedKit(site?: Site): boolean {
-  return site === 'contract' || site === 'daily' || site === 'last-call';
+  return site === 'contract' || site === 'daily' || site === 'last-call' || (isTrial(site) && !TRIALS[site].gadget);
 }
 
 export function siteName(site?: Site): string {
+  if (isTrial(site)) return TRIALS[site].room.name;
   switch (site) {
     case 'helix': return 'Helix Bank';
     case 'manor': return 'Blackwood Manor';
@@ -109,7 +113,7 @@ export function siteName(site?: Site): string {
 
 export function floorLabel(run: Expedition): string {
   if (run.site === 'daily') return `Daily Heist · ${run.day}`;
-  if (run.site === 'contract' || run.site === 'last-call') return 'Contract';
+  if (run.site === 'contract' || run.site === 'last-call' || isTrial(run.site)) return 'Contract';
   if (endlessSite(run.site)) return `Floor ${run.floor + 1}`;
   return `Floor ${run.floor + 1} of ${floorsFor(run.site)}`;
 }
@@ -271,6 +275,7 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
   }
   if (site === 'contract') return cleanCircuit;
   if (site === 'last-call') return lastCall;
+  if (isTrial(site)) return TRIALS[site].room;
   const pick = random(seed ^ Math.imul(floor + 1, 0x9e3779b9));
   const templates = variants[floor];
   const base = site === 'palace' ? palace[floor] : site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
@@ -287,13 +292,19 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     ?? (site !== 'museum' || cleanEscapeExists(blueprint) ? blueprint : { ...blueprint, sightRange: 2 });
 }
 
+export function expeditionLoadout(site?: Site, operative?: Operative): readonly Gadget[] {
+  if (sealedKit(site)) return [];
+  if (isTrial(site)) return [TRIALS[site].gadget!];
+  return operativeLoadout(operative);
+}
+
 function newExpedition(seed: number, site: Site, operative: Operative): Expedition {
-  const charge = sealedKit(site) ? 0 : MAX_CHARGES;
+  if (isTrial(site)) operative = site === 'silent-library' ? 'moth' : 'ghost';
+  const loadout = expeditionLoadout(site, operative);
   const charges = {
-    smoke: charge, blink: charge,
-    decoy: operative === 'ghost' ? charge : 0,
-    jam: operative === 'switch' ? charge : 0,
-    softstep: operative === 'moth' ? charge : 0,
+    smoke: Number(loadout.includes('smoke')), blink: Number(loadout.includes('blink')),
+    decoy: Number(loadout.includes('decoy')), jam: Number(loadout.includes('jam')),
+    softstep: Number(loadout.includes('softstep')),
   };
   const state = startRoom(roomForFloor(seed, 0, site));
   state.kit = { charges, smoke: 0, jam: 0, softstep: 0, delay: 0, turned: false };
@@ -354,14 +365,21 @@ export function priorHaul(run?: Expedition): Haul {
 
 export function secureExpedition(profile: Profile, run: Expedition, room = roomForFloor(run.seed, run.floor, run.site)): Profile {
   if (run.state.status !== 'escaped') return profile;
+  const trial = isTrial(run.site) ? run.site : undefined;
+  const previousTrial = trial ? profile.trialBests?.[trial] : undefined;
   const previousDaily = run.day && run.site === 'daily' ? profile.dailyBests?.[run.day] : undefined;
   const haul = addLoot(priorHaul(run), collected(room, run.state));
   const collection = { ...profile.collection };
-  if (previousDaily === undefined) {
+  const firstClear = previousDaily === undefined && previousTrial === undefined;
+  if (firstClear) {
     for (const [name, count] of Object.entries(haul.relics)) collection[name] = (collection[name] ?? 0) + count;
   }
-  const bank = previousDaily === undefined ? profile.bank + haul.value : profile.bank;
+  const bank = firstClear ? profile.bank + haul.value : profile.bank;
   const updated = { ...profile, bank, escapes: profile.escapes + 1, collection };
+  if (trial && (!previousTrial || run.state.alarm < previousTrial.alarm
+    || (run.state.alarm === previousTrial.alarm && run.state.turn < previousTrial.turns))) {
+    updated.trialBests = { ...profile.trialBests, [trial]: { turns: run.state.turn, alarm: run.state.alarm } };
+  }
   if (run.site === 'helix' && !canDescend(run)) updated.helixClears = (profile.helixClears ?? 0) + 1;
   if (run.site === 'last-call') updated.bestLastCall = Math.min(profile.bestLastCall ?? Infinity, run.state.turn);
   if (run.site === 'contract') updated.contractClears = (profile.contractClears ?? 0) + 1;

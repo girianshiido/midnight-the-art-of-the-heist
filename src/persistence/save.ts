@@ -1,11 +1,12 @@
 import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine';
 import { rooms } from '../content/rooms';
-import { SITES, MAX_CHARGES, dailySeed, endlessSite, floorsFor, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
+import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts';
+import { SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
 
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 9;
+  version: 10;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -31,8 +32,11 @@ function validState(state: GameState | undefined, room: Room, expedition = false
   if (!state || !integer(state.player, 0, SIZE * SIZE - 1) || room.walls.includes(state.player)
     || !integer(state.turn) || !integer(state.alarm, 0, limit) || state.alarm % 2 !== 0
     || !integer(state.carried, 0, 2 ** room.treasures.length - 1)) return false;
+  if (room.turnLimit !== undefined && (state.turn > room.turnLimit
+    || (state.status === 'playing' && state.turn === room.turnLimit))) return false;
   if (state.status === 'playing' && (state.reason !== null || state.alarm === limit)) return false;
-  if (state.status === 'captured' && !['collision', 'alarm'].includes(state.reason ?? '')) return false;
+  if (state.status === 'captured' && !['collision', 'alarm'].includes(state.reason ?? '')
+    && !(state.reason === 'time' && state.turn === room.turnLimit)) return false;
   if (state.status === 'escaped' && (state.reason !== null || state.alarm === limit || state.player !== room.exit || !hasTarget(room, state))) return false;
   if (!['playing', 'escaped', 'captured'].includes(state.status)) return false;
   if (state.relayOff !== undefined && (state.relayOff !== true || room.relay === undefined)) return false;
@@ -74,19 +78,23 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
   if (run.site === 'tour') {
     if (!integer(run.tourTurns, run.floor, run.floor ? Number.MAX_SAFE_INTEGER - run.state.turn : 0)) return false;
   } else if (run.tourTurns !== undefined) return false;
-  return !sealedKit(run.site) || GADGETS.every(gadget => !run.state.kit?.charges[gadget]);
+  if (isTrial(run.site) || sealedKit(run.site)) {
+    const loadout = expeditionLoadout(run.site, run.operative);
+    return GADGETS.every(gadget => loadout.includes(gadget) || !run.state.kit?.charges[gadget]);
+  }
+  return true;
 }
 
 export function load(): Save {
   const empty: Save = {
-    version: 9, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 10, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 9)) return empty;
+    if (!integer(value.version, 1, 10)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -116,6 +124,14 @@ export function load(): Save {
         if (best && integer(best.floors, 1) && integer(best.loot, 1)) empty.profile[key] = best;
       }
       if (integer(value.profile?.bestLastCall, 1)) empty.profile.bestLastCall = value.profile.bestLastCall;
+      for (const id of TRIAL_SITES) {
+        const best = value.profile?.trialBests?.[id];
+        const room = TRIALS[id].room;
+        if (best && integer(best.turns, 1, room.turnLimit)
+          && integer(best.alarm, 0, (room.alarmLimit ?? ALARM_LIMIT) - 1) && best.alarm % 2 === 0) {
+          (empty.profile.trialBests ??= {})[id] = { turns: best.turns, alarm: best.alarm };
+        }
+      }
       const tour = value.profile?.bestTour;
       if (tour && integer(tour.loot, 1) && integer(tour.alarm, 0, ALARM_LIMIT - 1) && tour.alarm % 2 === 0
         && integer(tour.turns, floorsFor('tour'))) {

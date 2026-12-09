@@ -75,3 +75,10 @@ Last Call unlocks when the Night Dividend is secured. It uses a fixed vault layo
 Mirrors preserve a ray’s remaining range and reflect it by 90 degrees. A pillar or closed shutter still stops the ray. Both the turn resolver and the board preview trace the ray through the same mirror orientations. A rotation spends one turn before detection resolves and can be performed from the mirror tile or any orthogonally adjacent tile.
 
 The Silver Vestibule introduces reflections with a patrol. The Looking Glass Gallery adds a camera, and the Midnight Ballroom aims a continuous laser at the exit. A clean extraction in the ballroom requires moving that beam or temporarily blocking it with a gadget. The generator rotates and mirrors the initial geometry, protects the mirrors and the final beam path from extra pillars, and checks routes over both patrol phase and mirror orientation. A room-local bitmask stores the player’s rotations.
+
+
+## Contract Board
+
+Three fixed trials use existing rooms with explicit restrictions on kit, objectives, or detection. Quick Change checks the countdown after resolving the action, so a valid exit on turn 18 wins. Silent Library makes the passage cache creak and restricts the kit to Softstep. Prism Lock allows environmental mirror rotation from Gear even with a sealed kit. All three require full loot.
+
+The first successful extraction credits the collection and bank. Replays compare fewer alarm points, then fewer turns. Contract records are stored per trial in the profile.

@@ -517,3 +517,7 @@ dialog.hideout-scene {
   font-size: 13px;
 }
 .shift-services input { width: 18px; height: 18px; accent-color: var(--teal); }
+
+#room-number.deadline { color: var(--coral); }
+.trial-list button { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+.trial-list .trial-record { color: var(--teal); }

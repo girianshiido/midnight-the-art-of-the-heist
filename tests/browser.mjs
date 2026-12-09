@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
+import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
 import { DIRECTIONS, takeTurn, tileAt } from '../src/core/engine.ts';
 import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
@@ -246,13 +247,19 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
-async function playRoute(page, entry, touch = false, onMirror = undefined) {
-  const route = cleanRoute(entry);
+async function playRoute(page, entry, touch = false, onMirror = undefined, route = cleanRoute(entry)) {
   assert.ok(route, 'clean route: ' + entry.name);
   let player = entry.start;
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
-    else if (action.type === 'mirror') {
+    else if (action.type === 'blink' || action.type === 'softstep') {
+      await page.getByRole('button', { name: 'Gear', exact: true }).tap();
+      await page.locator(`[data-gadget="${action.type}"]`).tap();
+      if (action.type === 'blink') {
+        player = tileAt(player, action.direction, 2);
+        await page.locator(`[data-tile="${player}"]`).tap();
+      }
+    } else if (action.type === 'mirror') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-mirror="${action.index}"]`).tap();
       await onMirror?.();
@@ -300,7 +307,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 9);
+    assert.equal(starting.version, 10);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -699,6 +706,41 @@ async function playShiftCheckpoint(browser) {
   } finally { await context.close(); }
 }
 
+async function playTrialContracts(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    for (const id of TRIAL_SITES) {
+      await button(page, 'Contract Board').tap();
+      await page.locator(`[data-trial="${id}"]`).tap();
+      const { room } = TRIALS[id];
+      const active = (await save(page)).expedition;
+      assert.equal(active.site, id);
+      assert.deepEqual(active.state, startExpedition(active.seed, id).state);
+      if (room.turnLimit) assert.match(await page.locator('#room-number').textContent(), /18 turns left/);
+      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      const route = cleanRoute(room, true, active.state);
+      await playRoute(page, room, true, undefined, route);
+      await button(page, 'Extract').tap();
+      assert.deepEqual((await save(page)).profile.trialBests[id], { turns: route.length, alarm: 0 });
+    }
+    await button(page, 'Contract Board').tap();
+    assert.equal(await page.locator('.trial-record').count(), 3);
+    await page.reload();
+    await button(page, 'Hideout').tap();
+    await button(page, 'Contract Board').tap();
+    assert.equal(await page.locator('.trial-record').count(), 3);
+    console.log('Three Contract Board clears, gadget restrictions and persisted scores verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -712,6 +754,7 @@ try {
     await playCasino(engine);
     await playPalace(engine);
     await playShiftCheckpoint(engine);
+    await playTrialContracts(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
@@ -723,6 +766,7 @@ try {
       await playCasino(engine);
       await playPalace(engine);
       await playShiftCheckpoint(engine);
+      await playTrialContracts(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

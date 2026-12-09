@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 — Contract Board
+
+- Quick Change challenges you to clear the Crown Chamber in 18 turns with only Blink.
+- Silent Library requires a clean passage into a noisy cache with one Softstep charge. Prism Lock requires a clean escape from the ballroom with a sealed kit and rotatable mirrors.
+- Each first extraction pays the haul. Replays improve the local record by alarm, then turns.
+
 ## 0.9.0 — Night Shift expanded
 
 - Five sites now rotate through three difficulty tiers in Night Shift. The Ghost, Switch, and Moth are all playable.

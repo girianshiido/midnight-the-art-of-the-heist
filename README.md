@@ -54,6 +54,16 @@ Choose **Palace of Masks** in the Hideout. Three floors introduce mirrors that t
 
 The ballroom exit is covered by a continuous laser. Redirect it to extract quietly with **The Midnight Masque**. The Ghost and the Switch can both attempt the palace. Mirror positions are saved after every turn.
 
+## Contract Board
+
+Find three fixed, single-room trials in the Hideout. Bring every relic to the exit.
+
+- **Quick Change** gives you 18 turns and one Blink to clear the Crown Chamber. You can exit on turn 18.
+- **Silent Library** puts a creaking board inside the passage cache. Spend the single Softstep charge carefully and leave with zero alarm.
+- **Prism Lock** seals the kit and allows no detection. Turn the ballroom mirrors from Gear to clear the laser while the vault camera is still active.
+
+The first extraction from each contract banks the haul. Replays improve the board record by lowering alarm first, then reducing the number of turns.
+
 ## Development
 
 Requires Node.js 22.18 or newer.

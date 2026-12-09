@@ -32,6 +32,7 @@ export type Room = {
   par: number;
   sightRange?: number;
   alarmLimit?: number;
+  turnLimit?: number;
   security?: readonly SecurityDevice[];
   relay?: number;
   allLoot?: true;
@@ -57,7 +58,7 @@ export type GameState = {
   relayOff?: true;
   mirrorsTurned?: number;
   status: 'playing' | 'escaped' | 'captured';
-  reason: 'collision' | 'alarm' | null;
+  reason: 'collision' | 'alarm' | 'time' | null;
 };
 export type TurnEvent = { type: 'loot'; treasure: Treasure } | {
   type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
@@ -266,6 +267,11 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
   } else if (player === room.exit && ('direction' in action || action.type === 'passage')) {
     state.status = hasTarget(room, state) ? 'escaped' : 'playing';
     events.push({ type: state.status === 'escaped' ? 'escaped' : 'locked' });
+  }
+  if (state.status === 'playing' && room.turnLimit !== undefined && state.turn >= room.turnLimit) {
+    state.reason = 'time';
+    state.status = 'captured';
+    events.push({ type: 'captured' });
   }
 
   return { state, events };
