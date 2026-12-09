@@ -2,17 +2,18 @@ import { rooms } from '../content/rooms.ts';
 import { cleanCircuit, helix } from '../content/helix.ts';
 import { manor } from '../content/manor.ts';
 import { casino, lastCall } from '../content/casino.ts';
+import { palace } from '../content/palace.ts';
 import {
-  DIRECTIONS, SIZE, collected, startRoom, takeTurn, tileAt, turnPhase,
+  DIRECTIONS, SIZE, collected, electronicSight, startRoom, takeTurn, tileAt, turnPhase,
   type Action, type Direction, type GameState, type Kit, type Room,
 } from './engine.ts';
 
 export const FLOOR_COUNT = 3;
 export const MAX_CHARGES = 1;
-export const relics = [...rooms, ...helix, ...manor, ...casino].flatMap(room => room.treasures);
+export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call'] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace'] as const;
 export type Site = typeof SITES[number];
 export type Operative = 'ghost' | 'switch' | 'moth';
 export type Haul = { value: number; relics: Record<string, number> };
@@ -83,6 +84,7 @@ export function siteName(site?: Site): string {
     case 'helix': return 'Helix Bank';
     case 'manor': return 'Blackwood Manor';
     case 'casino': return 'Royal Casino';
+    case 'palace': return 'Palace of Masks';
     case 'last-call': return 'Last Call';
     case 'contract': return 'Clean Circuit';
     case 'daily': return 'Daily Heist';
@@ -130,6 +132,7 @@ function transform(base: Room, turns: number, mirror: boolean): Room {
     shadows: base.shadows?.map(tile),
     creaks: base.creaks?.map(tile),
     passage: base.passage ? [tile(base.passage[0]), tile(base.passage[1])] : undefined,
+    mirrors: base.mirrors?.map(m => ({ tile: tile(m.tile), slash: m.slash !== (mirror !== (turns % 2 === 1)) })),
     shutters: base.shutters?.map(shutter => ({
       ...shutter, between: [tile(shutter.between[0]), tile(shutter.between[1])],
     })),
@@ -147,10 +150,12 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
   const reserved = new Set([room.start, room.exit, ...room.walls, ...room.treasures.map(treasure => treasure.tile)]);
   if (room.relay !== undefined) reserved.add(room.relay);
   for (const tile of room.passage ?? []) reserved.add(tile);
+  for (const { tile } of room.mirrors ?? []) reserved.add(tile);
   for (const shutter of room.shutters ?? []) {
     for (const tile of shutter.between) reserved.add(tile);
   }
   for (const device of room.security ?? []) reserved.add(device.tile);
+  if (room.mirrors?.length) for (const tile of electronicSight(room, 0, false).laser) reserved.add(tile);
   const free = Array.from({ length: SIZE ** 2 }, (_, tile) => tile).filter(tile => !reserved.has(tile));
   const bonusTile = free.splice(pick(free.length), 1)[0];
   const deviceEntries = new Set((room.security ?? []).flatMap(device =>
@@ -171,24 +176,25 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
     shutters,
     walls: pillar === undefined ? room.walls : [...room.walls, pillar],
     patrol: [...room.patrol.slice(phase), ...room.patrol.slice(0, phase)],
-    treasures: room.treasures.map((treasure, i) => i === 1 && !room.casino && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
+    treasures: room.treasures.map((treasure, i) => i === 1 && !room.casino && !room.mirrors && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
   };
 }
 
 export function cleanEscapeExists(room: Room): boolean {
+  const legalActions = [...actions, ...(room.mirrors ?? []).map((_, index) => ({ type: 'mirror', index }) as const)];
   const queue = [startRoom(room)];
   const visited = new Set<string>();
   const full = 2 ** room.treasures.length - 1;
   for (let i = 0; i < queue.length && i < 5000; i++) {
     const prior = queue[i];
-    for (const action of actions) {
+    for (const action of legalActions) {
       const after = takeTurn(room, prior, action).state;
       if (after === prior || after.alarm || after.status === 'captured') continue;
       if (after.status === 'escaped') {
         if (after.carried === full) return true;
         continue;
       }
-      const key = [after.player, turnPhase(room, after.turn), after.carried, Number(Boolean(after.relayOff))].join(':');
+      const key = [after.player, turnPhase(room, after.turn), after.carried, Number(Boolean(after.relayOff)), after.mirrorsTurned ?? 0].join(':');
       if (visited.has(key)) continue;
       visited.add(key);
       queue.push(after);
@@ -243,12 +249,12 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
   if (site === 'last-call') return lastCall;
   const pick = random(seed ^ Math.imul(floor + 1, 0x9e3779b9));
   const templates = variants[floor];
-  const base = site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
+  const base = site === 'palace' ? palace[floor] : site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
     : site === 'helix' ? helix[floor] : rooms[templates[pick(templates.length)]];
   const blueprint = {
     ...base,
     id: site === 'museum' ? 'expedition-' + floor : base.id,
-    sightRange: floor === 2 ? 3 : 2,
+    sightRange: site === 'palace' ? base.sightRange : floor === 2 ? 3 : 2,
     treasures: base.treasures.map(treasure => ({
       ...treasure, value: site === 'museum' ? Math.round(treasure.value * [1, 1.3, 1.65][floor]) : treasure.value,
     })),

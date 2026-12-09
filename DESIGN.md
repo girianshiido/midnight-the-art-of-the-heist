@@ -66,3 +66,10 @@ A shutter guards an edge between adjacent tiles. Movement and sight both use the
 The Velvet Foyer teaches alternating crossings. The Roulette Salon places both prizes across the divide and the exit on the entrance side. The House Vault adds a rotating camera and longer guard sight. Each authored guard patrol stays on its side of the shutters. Seeded generation transforms the edges with the room, varies their opening phases, and reserves both endpoints from added walls. Its solver checks the gate cycle alongside patrol and security phases.
 
 Last Call unlocks when the Night Dividend is secured. It uses a fixed vault layout, a distinct shutter cycle, a sealed kit, and a one-detection limit. Both relics are required. The fastest successful run is saved locally. Existing Grand Tour, Daily Heist, and Night Shift layouts remain available with their original routes.
+
+
+## Palace of Masks
+
+Mirrors preserve a ray’s remaining range and reflect it by 90 degrees. A pillar or closed shutter still stops the ray. Both the turn resolver and the board preview trace the ray through the same mirror orientations. A rotation spends one turn before detection resolves and can be performed from the mirror tile or any orthogonally adjacent tile.
+
+The Silver Vestibule introduces reflections with a patrol. The Looking Glass Gallery adds a camera, and the Midnight Ballroom aims a continuous laser at the exit. A clean extraction in the ballroom requires moving that beam or temporarily blocking it with a gadget. The generator rotates and mirrors the initial geometry, protects the mirrors and the final beam path from extra pillars, and checks routes over both patrol phase and mirror orientation. A room-local bitmask stores the player’s rotations.

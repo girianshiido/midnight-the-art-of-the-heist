@@ -46,6 +46,12 @@ body[data-site='casino'] {
   --gold: #f3d9a1;
 }
 .swatch.shutter { border: 1px solid #f5cb91; background: repeating-linear-gradient(130deg, #f5cb91 0 2px, #784c34 2px 6px); }
+body[data-site='palace'] {
+  --scene-image: url('./palace-of-masks.webp');
+  --line: #c4a4b86a;
+  --gold: #f0d7b1;
+}
+.swatch.mirror { border: 1px solid #d5c9f3; background: linear-gradient(135deg, #342c53 42%, #d5c9f3 44% 57%, #342c53 59%); }
 .swatch.shadow { background: #192b44; border: 1px dashed #b3bde5; }
 .swatch.creak { background: repeating-linear-gradient(124deg, #6a402b 0 4px, #f3b77b 4px 5px, #6a402b 5px 8px); }
 .swatch.passage { background: #2a2520; border: 3px double #f0d6a5; border-radius: 48% 48% 0 0; }

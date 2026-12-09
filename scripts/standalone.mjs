@@ -7,8 +7,8 @@ if (!script || !stylesheet) throw new Error('Production assets missing. Run npm 
 
 const js = await readFile('dist/' + script[1], 'utf8');
 let css = await readFile('dist/' + stylesheet[1], 'utf8');
-const backdrops = [...css.matchAll(/url\((?:["'])?(\.\/(?:imperial-museum|helix-bank|blackwood-manor|the-hideout|royal-casino)-[^"')]+\.webp)(?:["'])?\)/g)];
-if (backdrops.length !== 5) throw new Error('All five illustrations must be present in the built stylesheet.');
+const backdrops = [...css.matchAll(/url\((?:["'])?(\.\/(?:imperial-museum|helix-bank|blackwood-manor|the-hideout|royal-casino|palace-of-masks)-[^"')]+\.webp)(?:["'])?\)/g)];
+if (backdrops.length !== 6) throw new Error('All six illustrations must be present in the built stylesheet.');
 for (const [url, path] of backdrops) {
   const picture = await readFile('dist/assets/' + path);
   css = css.replace(url, `url(data:image/webp;base64,${picture.toString('base64')})`);

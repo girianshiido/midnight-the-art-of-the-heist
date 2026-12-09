@@ -1,6 +1,6 @@
 # MIDNIGHT — The Art of the Heist
 
-A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, and Royal Casino. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
+A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, and the Palace of Masks. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
 
 ## Play
 
@@ -46,6 +46,12 @@ Choose **Royal Casino** in the Hideout and play as the Ghost or the Switch. The 
 
 Extract with **The Night Dividend** to unlock **Last Call**, a fixed version of the vault with a different shutter cycle. Take both relics without gadgets or detection. Your fastest successful extraction appears in **Heist Records**.
 
+## Palace of Masks
+
+Choose **Palace of Masks** in the Hideout. Three floors introduce mirrors that turn a guard’s view, a camera sweep, or a laser beam by 90 degrees. The board projects the reflected danger for the next turn. Open **Gear** from an adjacent tile to rotate a mirror. The rotation costs a turn and changes detection immediately. Gear previews whether that turn will raise the alarm.
+
+The ballroom exit is covered by a continuous laser. Redirect it to extract quietly with **The Midnight Masque**. The Ghost and the Switch can both attempt the palace. Mirror positions are saved after every turn.
+
 ## Development
 
 Requires Node.js 22.18 or newer.
@@ -68,7 +74,7 @@ npm run build
 MIDNIGHT_WEBKIT=1 npm run test:browser
 ```
 
-The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the campaign and expeditions, including Blackwood Manor, the Grand Tour, and touchscreen Royal Casino runs on Chromium and WebKit. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
+The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the campaign and expeditions, including Blackwood Manor, the Grand Tour, and touchscreen Royal Casino and Palace of Masks runs on Chromium and WebKit. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
 
 To create a single-page offline edition for desktop browsers, run `node scripts/standalone.mjs MIDNIGHT.html` after the build.
 
@@ -78,4 +84,4 @@ In the repository’s **Settings → Pages**, select **GitHub Actions** as the s
 
 ## Assets
 
-The Imperial Museum, Helix Bank, Blackwood Manor, the Hideout, and Royal Casino backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.
+The Imperial Museum, Helix Bank, Blackwood Manor, the Hideout, Royal Casino, and Palace of Masks backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.

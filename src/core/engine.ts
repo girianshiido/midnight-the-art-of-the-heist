@@ -6,6 +6,7 @@ export const GADGETS = ['smoke', 'decoy', 'blink', 'jam', 'softstep'] as const;
 export type Gadget = typeof GADGETS[number];
 export type Action =
   | { type: 'move' | 'blink'; direction: Direction }
+  | { type: 'mirror'; index: number }
   | { type: 'wait' | 'smoke' | 'decoy' | 'jam' | 'softstep' | 'relay' | 'passage' };
 export type Kit = {
   charges: Record<Exclude<Gadget, 'jam' | 'softstep'>, number> & { jam?: number; softstep?: number };
@@ -18,6 +19,7 @@ export type Kit = {
 export type TreasureKind = 'diamond' | 'scarab' | 'cameo' | 'idol' | 'ruby' | 'mask';
 export type Treasure = { tile: number; name: string; kind: TreasureKind; value: number; target?: true };
 export type PatrolStep = { tile: number; facing: Direction };
+export type Mirror = { tile: number; slash: boolean };
 export type Shutter = { between: readonly [number, number]; open: readonly boolean[] };
 export type SecurityDevice =
   | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[] }
@@ -35,6 +37,7 @@ export type Room = {
   allLoot?: true;
   manor?: true;
   casino?: true;
+  mirrors?: readonly Mirror[];
   shutters?: readonly Shutter[];
   shadows?: readonly number[];
   creaks?: readonly number[];
@@ -52,11 +55,12 @@ export type GameState = {
   carried: number;
   kit?: Kit;
   relayOff?: true;
+  mirrorsTurned?: number;
   status: 'playing' | 'escaped' | 'captured';
   reason: 'collision' | 'alarm' | null;
 };
 export type TurnEvent = { type: 'loot'; treasure: Treasure } | {
-  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'escaped' | 'captured' | 'relay' | 'passage' | Gadget;
+  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
 };
 export type Verdict = { turns: number; medals: number; loot: number };
 
@@ -69,6 +73,10 @@ export function tileAt(tile: number, direction: Direction, distance = 1): number
   const x = tile % SIZE + dx * distance;
   const y = Math.floor(tile / SIZE) + dy * distance;
   if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return y * SIZE + x;
+}
+
+export function tileName(tile: number): string {
+  return 'ABCDE'[tile % SIZE] + (Math.floor(tile / SIZE) + 1);
 }
 
 export function startRoom(room: Room): GameState {
@@ -105,20 +113,31 @@ function shutterBlocks(room: Room, from: number, to: number, turn: number): bool
   }) ?? false;
 }
 
-function ray(room: Room, step: PatrolStep, range: number, turn: number): number[] {
+export function mirrorSlash(mirror: Mirror, index: number, turned = 0): boolean {
+  return mirror.slash !== Boolean(turned & (1 << index));
+}
+
+function ray(room: Room, step: PatrolStep, range: number, turn: number, turned: number): number[] {
   const tiles: number[] = [];
   let previous = step.tile;
+  let facing = step.facing;
   for (let distance = 1; distance <= range; distance++) {
-    const tile = tileAt(step.tile, step.facing, distance);
+    const tile = tileAt(previous, facing);
     if (tile === undefined || room.walls.includes(tile) || shutterBlocks(room, previous, tile, turn)) break;
-    tiles.push(tile);
+    if (!tiles.includes(tile)) tiles.push(tile);
     previous = tile;
+    const index = room.mirrors?.findIndex(mirror => mirror.tile === tile) ?? -1;
+    const mirror = room.mirrors?.[index];
+    if (mirror) {
+      const slash = mirrorSlash(mirror, index, turned);
+      facing = DIRECTIONS[DIRECTIONS.indexOf(facing) ^ (slash ? 1 : 3)];
+    }
   }
   return tiles;
 }
 
-export function sight(room: Room, step: PatrolStep, turn = 0): number[] {
-  return ray(room, step, room.sightRange ?? 2, turn).filter(tile => !room.shadows?.includes(tile));
+export function sight(room: Room, step: PatrolStep, turn = 0, mirrorsTurned = 0): number[] {
+  return ray(room, step, room.sightRange ?? 2, turn, mirrorsTurned).filter(tile => !room.shadows?.includes(tile));
 }
 
 export function securityFacing(device: SecurityDevice, turn: number): Direction | null {
@@ -127,12 +146,12 @@ export function securityFacing(device: SecurityDevice, turn: number): Direction 
     : device.pulse[turn % device.pulse.length] ? device.facing : null;
 }
 
-export function electronicSight(room: Room, turn: number, disabled: boolean) {
+export function electronicSight(room: Room, turn: number, disabled: boolean, mirrorsTurned = 0) {
   const beams = { camera: [] as number[], laser: [] as number[] };
   if (!disabled) {
     for (const device of room.security ?? []) {
       const facing = securityFacing(device, turn);
-      if (facing) beams[device.kind].push(...ray(room, { tile: device.tile, facing }, device.range, turn));
+      if (facing) beams[device.kind].push(...ray(room, { tile: device.tile, facing }, device.range, turn, mirrorsTurned));
     }
   }
   return beams;
@@ -155,6 +174,13 @@ export function collected(room: Room, state: Pick<GameState, 'carried'>): Treasu
 
 export function destination(room: Room, state: GameState, action: Action): number | undefined {
   if (state.status !== 'playing') return;
+  if (action.type === 'mirror') {
+    const mirror = room.mirrors?.[action.index];
+    if (mirror && (mirror.tile === state.player || DIRECTIONS.some(direction => tileAt(state.player, direction) === mirror.tile))) {
+      return state.player;
+    }
+    return;
+  }
   if (action.type === 'relay') return room.relay === state.player && !state.relayOff ? state.player : undefined;
   if (action.type === 'passage') {
     const pair = room.passage;
@@ -187,9 +213,13 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
     events.push({ type: 'relay' });
   }
   if (action.type === 'passage') events.push({ type: 'passage' });
+  if (action.type === 'mirror') {
+    state.mirrorsTurned = (previous.mirrorsTurned ?? 0) ^ (1 << action.index);
+    events.push({ type: 'mirror' });
+  }
   if (previous.kit) {
     const kit = previous.kit;
-    const gadget = action.type !== 'move' && action.type !== 'wait' && action.type !== 'relay' && action.type !== 'passage'
+    const gadget = action.type !== 'move' && action.type !== 'wait' && action.type !== 'relay' && action.type !== 'passage' && action.type !== 'mirror'
       ? action.type : undefined;
     const charges = { ...kit.charges };
     if (gadget) {
@@ -217,10 +247,10 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
   if (player === guard.tile) {
     state.reason = 'collision';
   } else {
-    const beams = electronicSight(room, state.turn, Boolean(state.relayOff || state.kit?.jam));
+    const beams = electronicSight(room, state.turn, Boolean(state.relayOff || state.kit?.jam), state.mirrorsTurned);
     const laser = beams.laser.includes(player);
     const camera = !state.kit?.smoke && beams.camera.includes(player);
-    const watched = !state.kit?.smoke && sight(room, guard, state.turn).includes(player);
+    const watched = !state.kit?.smoke && sight(room, guard, state.turn, state.mirrorsTurned).includes(player);
     const creak = player !== previous.player && !previous.kit?.softstep && room.creaks?.includes(player);
     if (laser || camera || watched || creak) {
       const limit = room.alarmLimit ?? ALARM_LIMIT;

@@ -246,13 +246,17 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
-async function playRoute(page, entry, touch = false) {
+async function playRoute(page, entry, touch = false, onMirror = undefined) {
   const route = cleanRoute(entry);
   assert.ok(route, 'clean route: ' + entry.name);
   let player = entry.start;
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
-    else if (action.type === 'relay' || action.type === 'passage') {
+    else if (action.type === 'mirror') {
+      await page.getByRole('button', { name: 'Gear', exact: true }).tap();
+      await page.locator(`[data-mirror="${action.index}"]`).tap();
+      await onMirror?.();
+    } else if (action.type === 'relay' || action.type === 'passage') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-gadget="${action.type}"]`).tap();
       if (action.type === 'passage') player = entry.passage.find(tile => tile !== player);
@@ -296,7 +300,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 7);
+    assert.equal(starting.version, 8);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -594,6 +598,47 @@ async function playCasino(browser) {
   } finally { await context.close(); }
 }
 
+async function playPalace(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Palace of Masks').tap();
+    await page.locator('#choose-palace-ghost').tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.site, 'palace');
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, 'palace');
+      assert.equal(await page.locator('body').getAttribute('data-site'), 'palace');
+      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      const exit = page.locator(`[data-tile="${room.exit}"]`);
+      if (floor === 2) assert.match(await exit.getAttribute('aria-label'), /live laser next turn/);
+      let verifiedReload = false;
+      await playRoute(page, room, true, floor === 2 ? async () => {
+        if (verifiedReload) return;
+        verifiedReload = true;
+        const after = await save(page);
+        assert.ok(after.expedition.state.mirrorsTurned > 0);
+        await page.reload();
+        await page.getByText('Floor 3 of 3', { exact: true }).waitFor();
+        assert.equal((await save(page)).expedition.state.mirrorsTurned, after.expedition.state.mirrorsTurned);
+      } : undefined);
+      if (floor === 2) assert.ok(verifiedReload);
+      assert.equal((await save(page)).expedition.state.alarm, 0);
+      if (floor < 2) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    assert.equal((await save(page)).profile.collection['The Midnight Masque'], 1);
+    console.log('Palace of Masks touchscreen route, laser reflection, and mirror state on reload verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -605,6 +650,7 @@ try {
     await playManor(engine);
     await playTour(engine);
     await playCasino(engine);
+    await playPalace(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
@@ -614,6 +660,7 @@ try {
       await playManor(engine);
       await playTour(engine);
       await playCasino(engine);
+      await playPalace(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

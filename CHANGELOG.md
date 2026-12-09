@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 — Palace of Masks
+
+- Three seeded palace floors and six collectible relics.
+- Rotatable mirrors reflect the guard’s sight, cameras, and lasers. The ballroom exit is covered by a continuous reflected beam.
+- Mirror controls forecast detection, and orientation survives reloading. The palace adds its own illustrated setting, board art, and a rotation sound.
+
 ## 0.7.1 — Compact controls
 
 - The play controls keep their complete labels inside the buttons on short portrait screens. The compact layout puts each icon above its text.

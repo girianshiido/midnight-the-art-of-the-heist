@@ -1,11 +1,11 @@
 import './ui/style.css';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, currentGuard, nextGuard, hasTarget, sight, electronicSight, shutterOpen, startRoom, takeTurn, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, currentGuard, nextGuard, hasTarget, sight, electronicSight, mirrorSlash, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { canDescend, dayKey, descend, floorLabel, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type Site } from './core/expedition';
-import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel } from './ui/expedition';
+import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
@@ -103,6 +103,8 @@ function setRoom(index: number, resume = false) {
 function floorPrompt(site?: Site): string {
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
+  if (room.mirrors?.length) return room.security?.some(device => device.kind === 'laser')
+    ? 'A laser covers the exit. Turn its mirror to redirect it.' : 'Mirrors bend sightlines. Turn them from Gear.';
   if (room.casino) return 'Cross the open gaps. Brass bars block the next move.';
   if (room.manor) return 'Hide in shadows. Creaking boards raise the alarm.';
   if (site === 'daily') return 'Take every relic. A single detection ends the daily heist.';
@@ -127,10 +129,6 @@ function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost', 
 
 function totalHaul(bag: readonly Treasure[] = collected(room, state)): number {
   return bag.reduce((sum, item) => sum + item.value, haul.value);
-}
-
-function tileName(tile: number): string {
-  return 'ABCDE'[tile % 5] + (Math.floor(tile / 5) + 1);
 }
 
 let roomTrackSignature = '';
@@ -161,10 +159,10 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   const next = nextGuard(room, state);
   const veiled = (state.kit?.smoke ?? 0) > 1;
   const blackout = Boolean(state.relayOff || (state.kit?.jam ?? 0) > 1);
-  const danger = veiled ? [] : sight(room, next, state.turn + 1);
-  const beams = electronicSight(room, state.turn + 1, blackout);
+  const danger = veiled ? [] : sight(room, next, state.turn + 1, state.mirrorsTurned);
+  const beams = electronicSight(room, state.turn + 1, blackout, state.mirrorsTurned);
   if (veiled) beams.camera = [];
-  const scene = room.casino ? 'casino' : room.manor ? 'manor' : room.security?.length ? 'helix' : 'museum';
+  const scene = room.mirrors?.length ? 'palace' : room.casino ? 'casino' : room.manor ? 'manor' : room.security?.length ? 'helix' : 'museum';
   const limit = room.alarmLimit ?? ALARM_LIMIT;
   const type = blinkArmed ? 'blink' : 'move';
   const moves = DIRECTIONS.flatMap(direction => {
@@ -179,6 +177,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   document.body.dataset.site = scene;
   element('site-label').textContent = siteName(scene);
   element('tiles').setAttribute('aria-label', `${element('site-label').textContent} map. Use the arrow keys to move.`);
+  element('mirror-legend').hidden = !room.mirrors?.length;
   element('shutter-legend').hidden = !room.shutters?.length;
   element('camera-legend').hidden = !room.security?.some(device => device.kind === 'camera');
   element('laser-legend').hidden = !room.security?.some(device => device.kind === 'laser');
@@ -190,7 +189,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
-  element('briefing').textContent = run && !room.manor && !room.casino ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
+  element('briefing').textContent = run && !room.manor && !room.casino && !room.mirrors?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
   element('wing').textContent = room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}${run?.tourTurns ? ` · ${run.tourTurns + state.turn} total` : ''}`;
@@ -235,6 +234,9 @@ function update(animate: boolean, signal: string, usingPassage = false) {
     if (room.shadows?.includes(tile)) labels.push('shadow cover from the guard');
     if (room.creaks?.includes(tile)) labels.push('creaking floor');
     if (room.passage?.includes(tile)) labels.push('secret passage');
+    room.mirrors?.forEach((mirror, index) => {
+      if (mirror.tile === tile) labels.push(mirrorSlash(mirror, index, state.mirrorsTurned) ? 'slash mirror' : 'backslash mirror');
+    });
     for (const shutter of room.shutters ?? []) {
       const [a, b] = shutter.between;
       if (a === tile || b === tile) {
@@ -277,6 +279,7 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (events.some(event => event.type === 'locked')) return room.allLoot ? 'The exit opens once every relic is in your bag.' : 'The exit opens once you have the prime target.';
   const loot = events.find(event => event.type === 'loot');
   if (loot) return `${loot.treasure.name} collected.`;
+  if (action.type === 'mirror') return 'Mirror turned. Check the new sightlines.';
   if (action.type === 'softstep') return 'Softstep ready. Your next two moves are silent.';
   if (action.type === 'passage') return 'Passage crossed. Open Gear to return.';
   if (room.passage?.includes(state.player)) return 'Secret passage underfoot. Open Gear to enter.';
@@ -288,6 +291,9 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (state.player === room.relay && !state.relayOff) return 'Relay within reach. Open Gear to cut the circuit.';
   if ((state.kit?.smoke ?? 0) > 0) return 'Smoke covered that action. The veil has lifted.';
   if (action.type === 'blink') return 'Blink landed. Read the next patrol step.';
+  if (room.mirrors?.some((_, index) => destination(room, state, { type: 'mirror', index }) !== undefined)) {
+    return 'Mirror within reach. Open Gear to turn it.';
+  }
   if (!room.allLoot && activeRun()?.floor === 0 && state.turn === 1) return 'Gear opens your kit. Take the prime target to unlock the exit.';
   return action.type === 'wait' ? 'You held position. The guard advanced.' : 'Choose your next move or wait.';
 }
@@ -431,6 +437,12 @@ function showHideout(notice = '') {
     }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
+  element('select-palace')?.addEventListener('click', () => {
+    showDialog(palacePanel());
+    element('choose-palace-ghost').addEventListener('click', () => enterExpedition('palace'));
+    element('choose-palace-switch').addEventListener('click', () => enterExpedition('palace', 'switch'));
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
   element('select-casino')?.addEventListener('click', showCasino);
   element('select-contract')?.addEventListener('click', () => {
     showDialog(contractPanel(save.profile));
@@ -519,6 +531,13 @@ function toggleGear() {
       act({ type });
     });
   }
+  dialogContent.querySelectorAll<HTMLButtonElement>('[data-mirror]').forEach(button => {
+    button.addEventListener('click', () => {
+      dialog.close();
+      lockedUntil = 0;
+      act({ type: 'mirror', index: Number(button.dataset.mirror) });
+    });
+  });
   const blink = dialogContent.querySelector<HTMLButtonElement>('[data-gadget="blink"]');
   if (!blink) return;
   blink.disabled ||= !DIRECTIONS.some(direction => destination(room, state, { type: 'blink', direction }) !== undefined);
@@ -537,6 +556,7 @@ function guide() {
       <li><strong>Watch the patrol.</strong> The dashed box marks where the guard will stand. Stripes show the tiles the guard will see. Pillars block sight.</li>
       <li><strong>${room.allLoot ? 'Take all the relics and escape.' : 'Take the prime target and escape.'}</strong> Step onto treasure to lift it. ${room.allLoot ? 'The exit opens once you have every relic.' : 'Bonus items are optional.'} Ending a turn on the guard’s tile or reaching ${room.alarmLimit ?? ALARM_LIMIT} alarm ends the room.</li>
     </ol>
+    ${room.mirrors?.length ? '<p class="security-guide">Mirrors bend guard sight, camera sweeps and laser beams by 90 degrees. Next to a mirror, open Gear to turn it. This takes a turn and changes the sightline immediately.</p>' : ''}
     ${room.casino ? '<p class="security-guide">Brass bars block passage and sight on the next turn. Paired posts mark an open crossing. Waiting advances the shutters and the patrol together.</p>' : ''}
     ${room.manor ? '<p class="security-guide">Blue tiles hide you from the guard’s sight. Amber cracks add two alarm on entry. If you stand on a double arch, open Gear to cross the passage.</p>' : ''}
     ${room.security?.length ? '<p class="security-guide">Violet marks show the next camera sweep. Cyan lines show lasers. Smoke hides you from sight. The Pulse Key and relay shut down electronics.</p>' : ''}

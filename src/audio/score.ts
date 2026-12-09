@@ -62,6 +62,7 @@ export function playTurn(events: readonly TurnEvent[], enabled: boolean, moved: 
     : events.some(event => event.type === 'blink') ? [62, 74]
     : events.some(event => event.type === 'decoy') ? [68, 61]
     : events.some(event => event.type === 'softstep') ? [64, 57]
+    : events.some(event => event.type === 'mirror') ? [62, 67, 74]
     : events.some(event => event.type === 'passage') ? [46, 58, 65]
     : events.some(event => event.type === 'smoke') ? [51, 47]
     : events.some(event => event.type === 'jam') ? [73, 61, 49]

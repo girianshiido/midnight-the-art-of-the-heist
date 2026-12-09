@@ -5,7 +5,7 @@ import { SITES, MAX_CHARGES, dailySeed, floorsFor, relics, roomForFloor, sealedK
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 7;
+  version: 8;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -36,6 +36,8 @@ function validState(state: GameState | undefined, room: Room, expedition = false
   if (state.status === 'escaped' && (state.reason !== null || state.alarm === limit || state.player !== room.exit || !hasTarget(room, state))) return false;
   if (!['playing', 'escaped', 'captured'].includes(state.status)) return false;
   if (state.relayOff !== undefined && (state.relayOff !== true || room.relay === undefined)) return false;
+  if (state.mirrorsTurned !== undefined && (!room.mirrors?.length
+    || !integer(state.mirrorsTurned, 0, 2 ** room.mirrors.length - 1))) return false;
   if (!expedition) return !state.kit;
   const kit = state.kit;
   return !!kit && GADGETS.every(gadget => integer(kit.charges?.[gadget] ?? (gadget === 'jam' || gadget === 'softstep' ? 0 : undefined), 0, MAX_CHARGES))
@@ -77,14 +79,14 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
 export function load(): Save {
   const empty: Save = {
-    version: 7, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 8, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 7)) return empty;
+    if (!integer(value.version, 1, 8)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
