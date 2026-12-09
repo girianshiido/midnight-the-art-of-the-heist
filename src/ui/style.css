@@ -120,7 +120,7 @@ strong, b { font-weight: 650; color: var(--ivory); }
   text-transform: uppercase;
   color: var(--ivory);
 }
-.masthead-tools { display: flex; gap: 8px; }
+.masthead-tools { display: flex; flex: 0 0 auto; gap: 8px; }
 .tool-button {
   display: grid;
   place-items: center;
@@ -132,6 +132,23 @@ strong, b { font-weight: 650; color: var(--ivory); }
 }
 .tool-button svg, .action svg { width: 19px; height: 19px; }
 .tool-button:hover, .tool-button:focus-visible { border-color: var(--gold); background: #263345; }
+.app-tool {
+  width: 54px;
+  align-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+}
+.app-tool svg { width: 15px; height: 15px; }
+#update-app {
+  color: #281c10;
+  border-color: #fae2b2;
+  background: linear-gradient(145deg, #f8dfaf, #c99e5f);
+  box-shadow: inset 0 0 0 2px #75532c45, 0 0 12px #f4c77844;
+}
+#update-app:hover, #update-app:focus-visible { background: #fae2b2; }
+#update-app:not([hidden]) ~ #install-app { display: none; }
 
 .table {
   width: min(1160px, 100%);
@@ -392,6 +409,13 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
   .turn-panel { padding-top: 6px; }
 }
 
+@media (max-width: 360px) {
+  .masthead:has(.app-tool:not([hidden])) .brand { gap: 7px; }
+  .masthead:has(.app-tool:not([hidden])) .brand-mark { width: 21px; height: 21px; margin-inline: 5px 1px; }
+  .masthead:has(.app-tool:not([hidden])) .wordmark { font-size: 19px; letter-spacing: .1em; }
+  .masthead:has(.app-tool:not([hidden])) .tagline { font-size: 7px; letter-spacing: .12em; }
+}
+
 @media (min-width: 620px) and (max-width: 799px) and (min-height: 610px) {
   .table { width: min(100%, 755px); grid-template-columns: minmax(0, 1fr) minmax(170px, .39fr); gap: 12px 19px; margin-top: 20px; }
   .mission { grid-column: 1 / -1; }
@@ -521,10 +545,6 @@ dialog.hideout-scene {
 #room-number.deadline { color: var(--coral); }
 .trial-list button { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
 .trial-list .trial-record { color: var(--teal); }
-
-#help.update-ready { color: var(--gold); border-color: var(--gold); font-size: 10px; font-weight: 750; }
-.game-update { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-.game-update .action { margin-top: 6px; min-width: 9em; }
 
 .daily-briefing {
   padding: 11px 12px;

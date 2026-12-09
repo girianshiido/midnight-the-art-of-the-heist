@@ -10,6 +10,12 @@ Pick up the prime target and reach the service exit. Bonus treasures raise the v
 
 Escape to unlock the next room. Each room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
 
+## Install and update
+
+Select **Install** in the header to open the browser’s install prompt. On iPhone and iPad, the button shows how to add MIDNIGHT to the Home Screen from Safari. Launch it from its icon to play in app mode.
+
+The gold **Update** button appears when a new build is ready. Choose **Update game** to save the current turn and reload, or **Keep playing** to apply it later.
+
 ## Expeditions
 
 Open **Hideout** to start a three-floor expedition or resume a suspended one. Extract at a service exit to secure the entire haul, or go deeper with the alarm and charges you have left. Capture costs the unsecured haul. The relics you have extracted remain in **Collection**.
@@ -81,7 +87,7 @@ npm run build
 npm run preview
 ```
 
-The build produces `dist/`. Serve it over HTTPS or localhost. The production service worker pre-caches the build for offline play. When the help button reads **Update**, open it and choose **Update game** to resume from your local save on the new version. No server, account, analytics, or external runtime assets are required.
+The build produces `dist/`. Serve it over HTTPS or localhost. The production service worker pre-caches the build for offline play. No server, account, analytics, or external runtime assets are required.
 
 For browser tests, install the browser binaries, build, then run the suite.
 

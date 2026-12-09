@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 — Install and update
+
+- The header’s **Install** button opens the browser’s install prompt where available and shows Home Screen steps on iPhone and iPad. It stays out of the way when MIDNIGHT runs as an installed app.
+- A gold **Update** button appears when a new build is ready, including in the installed app. You can keep playing or update and resume the saved turn. The field guide keeps its own button.
+
 ## 0.12.0 — Daily Heist rotation
 
 - Daily Heist now rotates through all five venues on the UTC calendar. The briefing identifies the room, and records show its venue.

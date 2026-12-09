@@ -11,6 +11,7 @@ import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
 import { load, persist, unlockIndex } from './persistence/save';
+import { watchInstall } from './persistence/install';
 import { watchUpdate } from './persistence/update';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -21,6 +22,8 @@ const icons = {
   sound: 'M3 9h4l5-4v14l-5-4H3z M16 9a5 5 0 0 1 0 6 M19 6a9 9 0 0 1 0 12',
   mute: 'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
   help: 'M9 8a3.2 3.2 0 1 1 4.7 2.8c-1.6 1-1.7 1.7-1.7 3.2m0 3h.01',
+  install: 'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4',
+  update: 'M20 10a8 8 0 1 0-1.6 7.3M20 5v5h-5',
   close: 'M6 6l12 12M18 6 6 18',
   retry: 'M4 10a8 8 0 1 1 1 7M4 5v5h5',
   wait: 'M6 3h12M6 21h12M7 3v3c0 3 5 4 5 6s-5 3-5 6v3m10-18v3c0 3-5 4-5 6s5 3 5 6v3',
@@ -48,6 +51,8 @@ const dialog = element<HTMLDialogElement>('dialog');
 const dialogContent = element('dialog-content');
 const sound = element<HTMLButtonElement>('sound');
 const help = element<HTMLButtonElement>('help');
+const installApp = element<HTMLButtonElement>('install-app');
+const updateApp = element<HTMLButtonElement>('update-app');
 let applyUpdate: (() => void) | undefined;
 const wait = element<HTMLButtonElement>('wait');
 const gearButton = element<HTMLButtonElement>('restart');
@@ -69,6 +74,8 @@ const tiles = Array.from({ length: 25 }, (_, tile) => {
 element('tiles').append(...tiles);
 alarm.replaceChildren(...Array.from({ length: ALARM_LIMIT }, () => document.createElement('i')));
 help.innerHTML = icon('help');
+installApp.insertAdjacentHTML('afterbegin', icon('install'));
+updateApp.insertAdjacentHTML('afterbegin', icon('update'));
 element('close').innerHTML = icon('close');
 element('wait').querySelector('.action-icon')!.innerHTML = icon('wait');
 element('rooms').querySelector('.action-icon')!.innerHTML = icon('rooms');
@@ -584,12 +591,38 @@ function toggleGear() {
   });
 }
 
+function showInstall() {
+  showDialog(`<p class="eyebrow">MIDNIGHT</p><h2 id="dialog-title">Install MIDNIGHT</h2>
+    <ol class="guide">
+      <li>Open Safari’s page menu and tap <strong>Share</strong>.</li>
+      <li>Choose <strong>Add to Home Screen</strong>.</li>
+      <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+    </ol>
+    <p class="security-guide">Launch MIDNIGHT from its icon on your Home Screen.</p>`);
+}
+
+function showUpdate() {
+  showDialog(`<p class="eyebrow">MIDNIGHT</p><h2 id="dialog-title">Game update</h2>
+    <p role="status" id="update-status">An update is ready. Your saved game will resume after it loads.</p>
+    <div class="dialog-actions">
+      <button class="action subtle" id="defer-update" type="button" autofocus>Keep playing</button>
+      <button class="action primary" id="apply-update" type="button">Update game</button>
+    </div>`);
+  element('defer-update').addEventListener('click', () => dialog.close());
+  element<HTMLButtonElement>('apply-update').addEventListener('click', event => {
+    if (!applyUpdate) return;
+    if (!saveNow()) {
+      element('update-status').textContent = 'Progress could not be saved. Try again before updating.';
+      return;
+    }
+    (event.currentTarget as HTMLButtonElement).disabled = true;
+    element('update-status').textContent = 'Loading the update…';
+    applyUpdate();
+  });
+}
+
 function guide() {
   showDialog(`<p class="eyebrow">The Ghost</p><h2 id="dialog-title">Field guide</h2>
-    <div class="game-update" id="game-update" ${applyUpdate ? '' : 'hidden'}>
-      <p role="status" id="update-status">An update is ready. Your saved game will resume after it loads.</p>
-      <button class="action primary" id="apply-update" type="button">Update game</button>
-    </div>
     <ol class="guide">
       <li><strong>Move one tile.</strong> Tap an adjacent square, or use arrows, WASD, or ZQSD. Press Space to wait.</li>
       <li><strong>Watch the patrol.</strong> The dashed box marks where the guard will stand. Stripes show the tiles the guard will see. Pillars block sight.</li>
@@ -604,16 +637,6 @@ function guide() {
       <label><input id="music" type="checkbox" ${save.settings.music ? 'checked' : ''}> Music when sound is on</label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
     </div>`);
-  element<HTMLButtonElement>('apply-update').addEventListener('click', event => {
-    if (!applyUpdate) return;
-    if (!saveNow()) {
-      element('update-status').textContent = 'Progress could not be saved. Try again before updating.';
-      return;
-    }
-    (event.currentTarget as HTMLButtonElement).disabled = true;
-    element('update-status').textContent = 'Loading the update…';
-    applyUpdate();
-  });
   element<HTMLInputElement>('music').addEventListener('change', event => {
     save.settings.music = (event.currentTarget as HTMLInputElement).checked;
     syncAudio(save.settings.sound, save.settings.music);
@@ -673,15 +696,13 @@ if (state.status !== 'playing') {
   showResult();
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  watchInstall(installApp, showInstall);
+  updateApp.addEventListener('click', showUpdate);
   window.addEventListener('load', () => {
     void watchUpdate(install => {
       applyUpdate = install;
-      help.textContent = 'Update';
-      help.setAttribute('aria-label', 'Field guide, update available');
-      help.classList.add('update-ready');
-      const options = document.getElementById('game-update');
-      if (options) options.hidden = false;
+      updateApp.hidden = false;
     }).catch(() => undefined);
   }, { once: true });
 }

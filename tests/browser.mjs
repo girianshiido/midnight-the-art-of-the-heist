@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
-import { chromium, webkit } from 'playwright';
+import { chromium, devices, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
 import { DIRECTIONS, takeTurn, tileAt } from '../src/core/engine.ts';
@@ -42,12 +42,14 @@ const url = `http://127.0.0.1:${server.address().port}${prefix}`;
 const dimensions = [
   [320, 568], [375, 667], [390, 844], [768, 1024], [1440, 900], [667, 375], [375, 550],
 ];
+const iphone = devices['iPhone SE'];
 
 async function layout(browser, engine) {
   for (const [width, height] of dimensions) {
     const mobile = width < 500 || height < 500;
     const context = await browser.newContext({
       viewport: { width, height }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
+      userAgent: mobile ? iphone.userAgent : undefined,
     });
     try {
       const page = await context.newPage();
@@ -64,6 +66,8 @@ async function layout(browser, engine) {
           controlBottom: Math.ceil(actions.bottom),
           tileSize: Math.floor(board.width),
           waitHeight: Math.floor(wait.height),
+          headerControlsFit: document.querySelector('.brand').getBoundingClientRect().right
+            <= document.querySelector('.masthead-tools').getBoundingClientRect().left,
           clippedControls: Array.from(document.querySelectorAll('.actions button')).flatMap(button => {
             const box = button.getBoundingClientRect();
             const content = document.createRange();
@@ -81,6 +85,11 @@ async function layout(browser, engine) {
       assert.equal(measurements.scrollWidth, width, description + ' horizontal overflow');
       assert.ok(measurements.controlBottom <= height, description + ' controls overflow: ' + measurements.controlBottom);
       assert.ok(measurements.tileSize >= 44 && measurements.waitHeight >= 44, description + ' touch targets');
+      assert.ok(measurements.headerControlsFit, description + ' header controls clear the wordmark');
+      if (mobile) {
+        const install = await page.getByRole('button', { name: 'Install', exact: true }).boundingBox();
+        assert.ok(install?.height >= 44 && install.width >= 44, description + ' Install touch target');
+      }
       assert.deepEqual(measurements.clippedControls, [], description + ' icon and label fit inside every play button');
       assert.equal(measurements.ink, 255, description + ' canvas rendered');
       if (process.env.MIDNIGHT_SCREENSHOTS && ([320, 375, 1440].includes(width) && height !== 550)) {
@@ -797,12 +806,70 @@ async function playDailyPassage(browser) {
   } finally { await context.close(); }
 }
 
-async function playUpdate(browser) {
-  const context = await browser.newContext();
+async function playInstall(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 667 } });
   try {
+    await context.addInitScript(() => {
+      // Chromium emulates the iPhone layout here but can still emit a Chromium-only event.
+      window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      });
+    });
     const page = await context.newPage();
     await page.goto(url);
+    await page.getByRole('button', { name: 'Install', exact: true }).tap();
+    await page.getByRole('heading', { name: 'Install MIDNIGHT' }).waitFor();
+    await page.getByText('Add to Home Screen', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
+    await page.reload();
+    await page.getByRole('button', { name: 'Field guide', exact: true }).waitFor();
+    assert.ok(await page.locator('#install-app').isHidden(), 'Home Screen launch hides Install');
+    console.log('iPhone installation guide and installed mode verified.');
+  } finally { await context.close(); }
+}
+
+async function playNativeInstall(browser) {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() => {
+      window.addEventListener('beforeinstallprompt', event => {
+        if (!event.isTrusted) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      });
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Field guide', exact: true }).waitFor();
+    assert.ok(await page.locator('#install-app').isHidden());
+    const prevented = await page.evaluate(() => {
+      const event = new Event('beforeinstallprompt', { cancelable: true });
+      event.prompt = () => {
+        document.body.dataset.installPrompt = 'opened';
+        window.dispatchEvent(new Event('appinstalled'));
+        return Promise.resolve({ outcome: 'accepted' });
+      };
+      return !window.dispatchEvent(event);
+    });
+    assert.ok(prevented, 'the browser prompt is deferred to the Install tap');
+    await page.getByRole('button', { name: 'Install', exact: true }).click();
+    assert.equal(await page.locator('body').getAttribute('data-install-prompt'), 'opened');
+    assert.ok(await page.locator('#install-app').isHidden());
+    console.log('Native install prompt and appinstalled event verified.');
+  } finally { await context.close(); }
+}
+
+async function playUpdate(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 550 } });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
+    await page.goto(url);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    assert.ok(await page.locator('#install-app').isHidden());
+    assert.ok(await page.locator('#update-app').isHidden());
     await page.getByRole('button', { name: 'Wait a turn', exact: true }).click();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     const other = await context.newPage();
@@ -811,16 +878,24 @@ async function playUpdate(browser) {
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
     workerRevision = 1;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    await page.getByRole('button', { name: 'Field guide, update available', exact: true }).click();
-    await page.getByRole('button', { name: 'Update game', exact: true }).waitFor();
+    const update = page.getByRole('button', { name: 'Update', exact: true });
+    await update.tap();
+    await page.getByRole('heading', { name: 'Game update' }).waitFor();
+    await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
+    assert.equal(await page.locator('#turn').textContent(), 'Turn 01');
+    assert.ok(await page.getByRole('button', { name: 'Field guide', exact: true }).isVisible());
+    await update.tap();
     const load = page.waitForEvent('load');
-    await page.getByRole('button', { name: 'Update game', exact: true }).click();
+    await page.getByRole('button', { name: 'Update game', exact: true }).tap();
     await load;
     await page.getByText('Turn 01', { exact: true }).waitFor();
     assert.ok(await page.getByRole('button', { name: 'Field guide', exact: true }).isVisible());
+    assert.ok(await page.locator('#update-app').isHidden());
     assert.ok(await other.getByRole('heading', { name: 'Field guide' }).isVisible());
-    await other.getByRole('button', { name: 'Update game', exact: true }).waitFor();
-    console.log('The PWA updates on request, preserves saved turns, and leaves other tabs open.');
+    await other.getByRole('button', { name: 'Close', exact: true }).tap();
+    await other.getByRole('button', { name: 'Update', exact: true }).waitFor();
+    assert.ok(await other.locator('#install-app').isHidden(), 'Update takes precedence over Install');
+    console.log('The installed app updates on request, preserves saved turns, and leaves other tabs open.');
   } finally {
     workerRevision = 0;
     await context.close();
@@ -842,6 +917,8 @@ try {
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
+    await playInstall(engine);
+    await playNativeInstall(engine);
     await playUpdate(engine);
   } finally { await engine.close(); }
 
@@ -856,6 +933,7 @@ try {
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);
+      await playInstall(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }
