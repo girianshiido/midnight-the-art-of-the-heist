@@ -15,6 +15,7 @@ const types = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript',
   '.webmanifest': 'application/manifest+json', '.webp': 'image/webp',
   '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
 };
 let workerRevision = 0;
 const server = createServer(async (request, response) => {
@@ -44,6 +45,11 @@ const dimensions = [
 ];
 const iphone = devices['iPhone SE'];
 
+async function openHeist(page) {
+  await page.goto(url);
+  await page.getByRole('button', { name: /^(Play|Continue)$/ }).click();
+}
+
 async function layout(browser, engine) {
   for (const [width, height] of dimensions) {
     const mobile = width < 500 || height < 500;
@@ -56,6 +62,11 @@ async function layout(browser, engine) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url);
+      await page.getByRole('heading', { name: 'Midnight', exact: true }).waitFor();
+      const titleControls = await page.locator('.title-actions').boundingBox();
+      assert.ok(titleControls.y + titleControls.height <= height, 'title controls fit at ' + width + '×' + height);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'title has no horizontal overflow');
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
       await page.locator('#tiles button').first().waitFor();
       const measurements = await page.evaluate(() => {
         const board = document.querySelector('#tiles button').getBoundingClientRect();
@@ -108,7 +119,7 @@ async function play(browser) {
   const wheel = { north: 'ArrowUp', east: 'ArrowRight', south: 'ArrowDown', west: 'ArrowLeft' };
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     const turn = page.locator('#turn');
     await turn.waitFor();
     assert.equal(await turn.textContent(), 'Turn 00');
@@ -129,7 +140,7 @@ async function play(browser) {
     assert.equal(await turn.textContent(), 'Turn 00');
 
     for (const [index, room] of rooms.entries()) {
-      assert.equal(await page.locator('h1').textContent(), room.name);
+      assert.equal(await page.locator('#room-title').textContent(), room.name);
       const route = cleanRoute(room);
       assert.ok(route);
       for (const [step, action] of route.entries()) {
@@ -145,7 +156,7 @@ async function play(browser) {
     await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5);
     await page.getByRole('dialog').getByRole('button', { name: /Sapphire Gallery/ }).tap();
-    assert.equal(await page.locator('h1').textContent(), rooms[0].name);
+    assert.equal(await page.locator('#room-title').textContent(), rooms[0].name);
 
     // The guard returns to C3 on turn four.
     await page.locator('[data-tile="21"]').tap();
@@ -207,7 +218,7 @@ async function playExpedition(browser) {
   }
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'Start expedition').tap();
     assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
@@ -216,7 +227,7 @@ async function playExpedition(browser) {
     for (let floor = 0; floor < FLOOR_COUNT; floor++) {
       const stored = await save(page);
       const entry = roomForFloor(stored.expedition.seed, floor);
-      assert.equal(await page.locator('h1').textContent(), entry.name);
+      assert.equal(await page.locator('#room-title').textContent(), entry.name);
       const route = cleanRoute(entry);
       assert.ok(route);
       for (const action of route) await turn(page, action);
@@ -307,7 +318,7 @@ async function playHelix(browser) {
       }));
     });
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'Helix Bank').tap();
     await page.getByRole('button', { name: /^The Switch/ }).tap();
@@ -327,7 +338,7 @@ async function playHelix(browser) {
     for (let floor = 0; floor < 3; floor++) {
       const current = (await save(page)).expedition;
       const room = roomForFloor(current.seed, floor, 'helix');
-      assert.equal(await page.locator('h1').textContent(), room.name);
+      assert.equal(await page.locator('#room-title').textContent(), room.name);
       if (floor === 1) {
         assert.ok(await page.getByRole('button', { name: /live laser next turn/ }).count() > 0);
         await page.reload();
@@ -382,7 +393,7 @@ async function playReplay(browser) {
     }, ongoing);
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
-    await page.goto(url);
+    await openHeist(page);
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 2 of 3');
     await button(page, 'Hideout').tap();
     assert.ok(await button(page, 'Resume expedition').isEnabled());
@@ -451,7 +462,7 @@ async function playManor(browser) {
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'Blackwood Manor').tap();
     await page.locator('#choose-moth').tap();
@@ -507,7 +518,7 @@ async function playTour(browser) {
       if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
     }, initial);
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'The Grand Tour').tap();
     assert.equal(await page.locator('.tour-keys .secured').count(), 2);
@@ -573,7 +584,7 @@ async function playCasino(browser) {
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'Royal Casino').tap();
     assert.equal(await button(page, 'Last Call').count(), 0);
@@ -627,7 +638,7 @@ async function playPalace(browser) {
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     await button(page, 'Palace of Masks').tap();
     await page.locator('#choose-palace-ghost').tap();
@@ -683,7 +694,7 @@ async function playShiftCheckpoint(browser) {
       if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
     }, { ...initial, expedition: exit(legacy) });
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Go deeper').tap();
     const continued = (await save(page)).expedition;
     assert.equal(continued.site, 'endless');
@@ -728,7 +739,7 @@ async function playTrialContracts(browser) {
   const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await openHeist(page);
     await button(page, 'Hideout').tap();
     for (const id of TRIAL_SITES) {
       await button(page, 'Contract Board').tap();
@@ -776,7 +787,7 @@ async function playDailyPassage(browser) {
     });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date('2026-12-17T00:01:00Z'));
-    await page.goto(url);
+    await openHeist(page);
     assert.equal(await page.locator('#room-title').textContent(), roomForFloor(legacy.seed, 0, 'daily').name);
     await button(page, 'Hideout').tap();
     assert.match(await page.locator('#dialog-content').textContent(), /Daily Heist · 2026-12-16 saved/);
@@ -861,6 +872,43 @@ async function playNativeInstall(browser) {
   } finally { await context.close(); }
 }
 
+async function playTitleAndAudio(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 667 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Hideout', exact: true }).tap();
+    await page.getByRole('heading', { name: 'The Hideout' }).waitFor();
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.getByRole('button', { name: 'Sound', exact: true }).tap();
+    await page.waitForFunction(() => /after-hours/.test(document.querySelector('audio').src));
+    await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
+    await page.locator('#musicVolume').press('Home');
+    await page.locator('#effectsVolume').press('End');
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
+    await page.getByRole('button', { name: 'Title screen', exact: true }).tap();
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
+    assert.equal(await page.locator('#musicVolume').inputValue(), '0');
+    assert.equal(await page.locator('#effectsVolume').inputValue(), '100');
+    await page.locator('#musicVolume').press('End');
+    await page.waitForFunction(() => /under-glass/.test(document.querySelector('audio').src));
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    const sample = await page.evaluate(async () => {
+      const response = await fetch('./audio/under-glass.m4a', { headers: { Range: 'bytes=0-63' } });
+      return [response.status, (await response.arrayBuffer()).byteLength];
+    });
+    assert.deepEqual(sample, [206, 64], 'WebKit media range requests are served offline');
+    console.log('Title, exact continuation, both tracks, saved audio levels, and offline media verified.');
+  } finally { await context.close(); }
+}
+
 async function playUpdate(browser) {
   const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 550 } });
   try {
@@ -869,7 +917,11 @@ async function playUpdate(browser) {
     await page.goto(url);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     assert.ok(await page.locator('#install-app').isHidden());
-    assert.ok(await page.locator('#update-app').isHidden());
+    const idleUpdate = page.getByRole('button', { name: 'Update', exact: true });
+    await idleUpdate.tap();
+    await page.getByText('MIDNIGHT is up to date.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
     await page.getByRole('button', { name: 'Wait a turn', exact: true }).click();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     const other = await context.newPage();
@@ -878,7 +930,7 @@ async function playUpdate(browser) {
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
     workerRevision = 1;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    const update = page.getByRole('button', { name: 'Update', exact: true });
+    const update = page.getByRole('button', { name: 'Update available', exact: true });
     await update.tap();
     await page.getByRole('heading', { name: 'Game update' }).waitFor();
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
@@ -890,10 +942,10 @@ async function playUpdate(browser) {
     await load;
     await page.getByText('Turn 01', { exact: true }).waitFor();
     assert.ok(await page.getByRole('button', { name: 'Field guide', exact: true }).isVisible());
-    assert.ok(await page.locator('#update-app').isHidden());
+    await idleUpdate.waitFor();
     assert.ok(await other.getByRole('heading', { name: 'Field guide' }).isVisible());
     await other.getByRole('button', { name: 'Close', exact: true }).tap();
-    await other.getByRole('button', { name: 'Update', exact: true }).waitFor();
+    await other.getByRole('button', { name: 'Update available', exact: true }).waitFor();
     assert.ok(await other.locator('#install-app').isHidden(), 'Update takes precedence over Install');
     console.log('The installed app updates on request, preserves saved turns, and leaves other tabs open.');
   } finally {
@@ -919,6 +971,7 @@ try {
     await playDailyPassage(engine);
     await playInstall(engine);
     await playNativeInstall(engine);
+    await playTitleAndAudio(engine);
     await playUpdate(engine);
   } finally { await engine.close(); }
 

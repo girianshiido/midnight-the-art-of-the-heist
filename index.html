@@ -10,15 +10,15 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <title>MIDNIGHT — The Art of the Heist</title>
 </head>
-<body>
+<body data-screen="title">
   <header class="masthead">
-    <div class="brand">
+    <button class="brand" id="home" type="button" aria-label="Title screen" hidden>
       <span class="brand-mark" aria-hidden="true"><i></i></span>
-      <div>
-        <p class="wordmark">Midnight</p>
-        <p class="tagline">The Art of the Heist</p>
-      </div>
-    </div>
+      <span class="brand-type">
+        <span class="wordmark">Midnight</span>
+        <span class="tagline">The Art of the Heist</span>
+      </span>
+    </button>
     <div class="masthead-tools">
       <button class="tool-button app-tool" id="update-app" type="button" aria-haspopup="dialog" hidden><span>Update</span></button>
       <button class="tool-button app-tool" id="install-app" type="button" hidden><span>Install</span></button>
@@ -27,7 +27,21 @@
     </div>
   </header>
 
-  <main class="table">
+  <main id="title-screen" class="title-screen" aria-labelledby="title-name">
+    <div class="title-front">
+      <span class="brand-mark title-mark" aria-hidden="true"><i></i></span>
+      <h1 id="title-name">Midnight</h1>
+      <p class="title-subtitle">The Art of the Heist</p>
+      <div class="title-actions">
+        <button id="title-play" class="action primary" type="button">Play</button>
+        <p id="title-progress" hidden></p>
+        <button id="title-hideout" class="action subtle" type="button">Hideout</button>
+      </div>
+    </div>
+    <p class="title-version" id="title-version"></p>
+  </main>
+
+  <main class="table" id="heist" hidden>
     <section class="mission" aria-labelledby="room-title">
       <p class="eyebrow"><span class="sunburst" aria-hidden="true"></span> <span id="site-label">Imperial Museum</span> <span class="divider" aria-hidden="true">/</span> <span id="room-number"></span></p>
       <h1 id="room-title"></h1>
@@ -100,6 +114,7 @@
       <div id="dialog-content"></div>
     </div>
   </dialog>
+  <audio id="background-music" preload="none" loop hidden></audio>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-export async function watchUpdate(ready: (install: () => void) => void): Promise<void> {
+export async function watchUpdate(ready: (install: () => void) => void): Promise<() => Promise<void>> {
   const workers = navigator.serviceWorker;
-  const registration = await workers.register('./sw.js');
+  const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
   let applying = false;
   let controller = workers.controller;
 
@@ -33,9 +33,31 @@ export async function watchUpdate(ready: (install: () => void) => void): Promise
   observeInstallation();
   offer(registration.waiting);
 
-  const check = () => { void registration.update().catch(() => undefined); };
-  if (workers.controller) check();
+  async function check() {
+    if (registration.waiting) {
+      offer(registration.waiting);
+      return;
+    }
+    await registration.update();
+    const worker = registration.installing;
+    if (worker?.state === 'installing') {
+      const state = await new Promise<ServiceWorkerState>(resolve => {
+        function settle() {
+          if (!worker || worker.state === 'installing') return;
+          worker.removeEventListener('statechange', settle);
+          resolve(worker.state);
+        }
+        worker.addEventListener('statechange', settle);
+        settle();
+      });
+      if (state === 'redundant' && !registration.waiting) throw new Error('Update could not be cached');
+    }
+    offer(registration.waiting);
+  }
+  const checkQuietly = () => { void check().catch(() => undefined); };
+  if (workers.controller) checkQuietly();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') check();
+    if (document.visibilityState === 'visible') checkQuietly();
   });
+  return check;
 }

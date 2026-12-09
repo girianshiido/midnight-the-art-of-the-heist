@@ -5,13 +5,20 @@ const script = html.match(/<script[^>]+src="([^"]+)"[^>]*><\/script>/);
 const stylesheet = html.match(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/);
 if (!script || !stylesheet) throw new Error('Production assets missing. Run npm run build first.');
 
-const js = await readFile('dist/' + script[1], 'utf8');
+let js = await readFile('dist/' + script[1], 'utf8');
 let css = await readFile('dist/' + stylesheet[1], 'utf8');
-const backdrops = [...css.matchAll(/url\((?:["'])?(\.\/(?:imperial-museum|helix-bank|blackwood-manor|the-hideout|royal-casino|palace-of-masks)-[^"')]+\.webp)(?:["'])?\)/g)];
+const backdrops = [...new Set([...css.matchAll(/url\((?:["'])?(\.\/(?:imperial-museum|helix-bank|blackwood-manor|the-hideout|royal-casino|palace-of-masks)-[^"')]+\.webp)(?:["'])?\)/g)].map(([, path]) => path))];
 if (backdrops.length !== 6) throw new Error('All six illustrations must be present in the built stylesheet.');
-for (const [url, path] of backdrops) {
+for (const path of backdrops) {
   const picture = await readFile('dist/assets/' + path);
-  css = css.replace(url, `url(data:image/webp;base64,${picture.toString('base64')})`);
+  css = css.replaceAll(path, `data:image/webp;base64,${picture.toString('base64')}`);
+}
+for (const file of ['after-hours', 'under-glass']) {
+  for (const [extension, mime] of [['ogg', 'audio/ogg'], ['m4a', 'audio/mp4']]) {
+    const path = `./audio/${file}.${extension}`;
+    const audio = await readFile('dist/' + path);
+    js = js.replaceAll(path, `data:${mime};base64,${audio.toString('base64')}`);
+  }
 }
 const emblem = await readFile('dist/assets/icon.svg');
 html = html.replace(script[0], '')

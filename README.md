@@ -4,6 +4,8 @@ A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Mano
 
 ## Play
 
+**Play** enters the Imperial Museum. **Continue** resumes the current heist, and **Hideout** opens expeditions and records. Select the wordmark during a heist to return to the title.
+
 Move to an orthogonally adjacent tile. Tap the board or use the arrow keys, WASD, or ZQSD. Select **Wait a turn** or press Space on the board to advance the patrol without moving. Every move and wait advances exactly one turn.
 
 Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Ending a turn on the guard’s tile ends the attempt. Each sighting adds two points to the eight-point alarm.
@@ -14,7 +16,11 @@ Escape to unlock the next room. Each room awards up to three mastery marks for a
 
 Select **Install** in the header to open the browser’s install prompt. On iPhone and iPad, the button shows how to add MIDNIGHT to the Home Screen from Safari. Launch it from its icon to play in app mode.
 
-The gold **Update** button appears when a new build is ready. Choose **Update game** to save the current turn and reload, or **Keep playing** to apply it later.
+The installed app’s **Update** button checks for a newer build and turns gold when one is ready. You can also choose **Check for updates** in the field guide. Select **Update game** to save the current turn and reload, or **Keep playing** to apply it later.
+
+## Sound
+
+The field guide has separate **Music volume** and **Sound effects volume** controls. **After Hours** plays on the title screen, and **Under Glass** plays during a heist. Both are rendered with FluidSynth and MuseScore General HQ, with Ogg and AAC versions for browser playback. Regenerate them with `python3 scripts/render-score.py /path/to/your/soundfont.sf2` using FluidSynth and FFmpeg.
 
 ## Expeditions
 

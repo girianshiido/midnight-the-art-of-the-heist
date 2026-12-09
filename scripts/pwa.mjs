@@ -20,6 +20,23 @@ const FILES = ${JSON.stringify(files.map(file => './' + file.slice(5)))};
 const ROOT = new URL('./', self.location);
 const HOME = new URL('./index.html', ROOT);
 
+async function audioRange(response, range) {
+  const match = /^bytes=(\\d*)-(\\d*)$/.exec(range);
+  if (!match || (!match[1] && !match[2])) return response;
+  const audio = await response.blob();
+  const start = match[1] ? Number(match[1]) : Math.max(0, audio.size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), audio.size - 1) : audio.size - 1;
+  if (start > end || start >= audio.size) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + audio.size } });
+  }
+  return new Response(audio.slice(start, end + 1), { status: 206, headers: {
+    'Accept-Ranges': 'bytes',
+    'Content-Range': 'bytes ' + start + '-' + end + '/' + audio.size,
+    'Content-Length': String(end - start + 1),
+    'Content-Type': audio.type || 'application/octet-stream',
+  } });
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(url =>
     new Request(new URL(url, ROOT), { cache: 'reload' })
@@ -45,7 +62,10 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request.mode === 'navigate' ? HOME : event.request);
-    if (cached) return cached;
+    if (cached) {
+      const range = event.request.headers.get('Range');
+      return range && url.pathname.startsWith(ROOT.pathname + 'audio/') ? audioRange(cached, range) : cached;
+    }
     if (event.request.mode !== 'navigate') {
       const previous = await caches.match(event.request);
       if (previous) return previous;

@@ -1,4 +1,5 @@
 import './ui/style.css';
+import { version } from '../package.json';
 import {
   ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
@@ -53,7 +54,13 @@ const sound = element<HTMLButtonElement>('sound');
 const help = element<HTMLButtonElement>('help');
 const installApp = element<HTMLButtonElement>('install-app');
 const updateApp = element<HTMLButtonElement>('update-app');
+const home = element<HTMLButtonElement>('home');
+const titleScreen = element('title-screen');
+const titlePlay = element<HTMLButtonElement>('title-play');
+const titleProgress = element('title-progress');
+const heist = element('heist');
 let applyUpdate: (() => void) | undefined;
+let checkUpdate: Promise<() => Promise<void>> | undefined;
 const wait = element<HTMLButtonElement>('wait');
 const gearButton = element<HTMLButtonElement>('restart');
 const board = new Board(element<HTMLCanvasElement>('board'));
@@ -100,9 +107,39 @@ function enterScene() {
   tileFocusAfterDialog = false;
   const run = activeRun();
   haul = priorHaul(run);
+  setScreen('heist');
   const prompt = floorPrompt(run?.site);
   update(false, state.turn ? message([], { type: 'move', direction: 'north' }) : prompt);
   saveNow();
+}
+
+function refreshAudio() {
+  syncAudio(save.settings, titleScreen.hidden ? 'heist' : 'title');
+}
+
+function setScreen(screen: 'title' | 'heist') {
+  const title = screen === 'title';
+  document.body.dataset.screen = screen;
+  titleScreen.hidden = !title;
+  heist.hidden = title;
+  home.hidden = title;
+  if (history.state?.midnightScreen !== screen) history.replaceState({ midnightScreen: screen }, '');
+  if (title) {
+    const hasProgress = Boolean(state.turn || roomIndex > 0 || activeRun());
+    titlePlay.textContent = hasProgress ? 'Continue' : 'Play';
+    titleProgress.hidden = !hasProgress;
+    titleProgress.textContent = hasProgress ? `${room.name} · Turn ${state.turn}` : '';
+  }
+  refreshAudio();
+}
+
+function resumeHeist() {
+  setScreen('heist');
+  update(false, element('signal').textContent ?? '');
+  if (state.status !== 'playing') {
+    tileFocusAfterDialog = true;
+    showResult();
+  } else tiles[state.player].focus({ preventScroll: true });
 }
 
 function setRoom(index: number, resume = false) {
@@ -416,7 +453,11 @@ function confirmRestart() {
 
 function selectRoom(index: number) {
   if (activeRun()) { setRoom(index, index === roomIndex); return; }
-  if (index === roomIndex) { dialog.close(); return; }
+  if (index === roomIndex) {
+    dialog.close();
+    if (heist.hidden) resumeHeist();
+    return;
+  }
   if (!state.turn || state.status !== 'playing') { setRoom(index); return; }
   showDialog(`<p class="eyebrow">${rooms[index].name}</p><h2 id="dialog-title">Leave this room?</h2>
     <p>Your current route and carried loot will be reset.</p>
@@ -603,12 +644,30 @@ function showInstall() {
 
 function showUpdate() {
   showDialog(`<p class="eyebrow">MIDNIGHT</p><h2 id="dialog-title">Game update</h2>
-    <p role="status" id="update-status">An update is ready. Your saved game will resume after it loads.</p>
+    <p class="update-version">Version ${version}</p>
+    <p role="status" id="update-status"></p>
     <div class="dialog-actions">
       <button class="action subtle" id="defer-update" type="button" autofocus>Keep playing</button>
-      <button class="action primary" id="apply-update" type="button">Update game</button>
+      <button class="action subtle" id="check-updates" type="button">Check now</button>
+      <button class="action primary" id="apply-update" type="button" hidden>Update game</button>
     </div>`);
+  const status = element('update-status');
+  const checkButton = element<HTMLButtonElement>('check-updates');
   element('defer-update').addEventListener('click', () => dialog.close());
+  async function check() {
+    if (applyUpdate) { showUpdateReady(); return; }
+    status.textContent = 'Checking for updates…';
+    checkButton.disabled = true;
+    try {
+      const request = await checkUpdate;
+      if (!request) throw new Error('Update check unavailable');
+      await request();
+      if (!applyUpdate) status.textContent = 'MIDNIGHT is up to date.';
+    } catch {
+      if (!applyUpdate) status.textContent = 'Could not check for updates. Check your connection and try again.';
+    } finally { checkButton.disabled = false; }
+  }
+  checkButton.addEventListener('click', () => { void check(); });
   element<HTMLButtonElement>('apply-update').addEventListener('click', event => {
     if (!applyUpdate) return;
     if (!saveNow()) {
@@ -619,6 +678,16 @@ function showUpdate() {
     element('update-status').textContent = 'Loading the update…';
     applyUpdate();
   });
+  void check();
+}
+
+function showUpdateReady() {
+  updateApp.classList.add('update-ready');
+  updateApp.setAttribute('aria-label', 'Update available');
+  if (!document.getElementById('update-status')) return;
+  element('check-updates').hidden = true;
+  element('apply-update').hidden = false;
+  element('update-status').textContent = 'An update is ready. Your saved game will resume after it loads.';
 }
 
 function guide() {
@@ -635,11 +704,14 @@ function guide() {
     ${room.security?.length ? '<p class="security-guide">Violet marks show the next camera sweep. Cyan lines show lasers. Smoke hides you from sight. The Pulse Key and relay shut down electronics.</p>' : ''}
     <div class="settings">
       <label><input id="music" type="checkbox" ${save.settings.music ? 'checked' : ''}> Music when sound is on</label>
+      <label class="volume"><span>Music volume</span><input id="musicVolume" type="range" min="0" max="100" value="${save.settings.musicVolume}"><output for="musicVolume">${save.settings.musicVolume}%</output></label>
+      <label class="volume"><span>Sound effects volume</span><input id="effectsVolume" type="range" min="0" max="100" value="${save.settings.effectsVolume}"><output for="effectsVolume">${save.settings.effectsVolume}%</output></label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
+      ${checkUpdate ? '<button class="action subtle" id="guide-updates" type="button">Check for updates</button>' : ''}
     </div>`);
   element<HTMLInputElement>('music').addEventListener('change', event => {
     save.settings.music = (event.currentTarget as HTMLInputElement).checked;
-    syncAudio(save.settings.sound, save.settings.music);
+    refreshAudio();
     saveNow();
   });
   element<HTMLInputElement>('motion').addEventListener('change', event => {
@@ -647,16 +719,35 @@ function guide() {
     update(false, element('signal').textContent ?? '');
     saveNow();
   });
+  for (const key of ['musicVolume', 'effectsVolume'] as const) {
+    const input = element<HTMLInputElement>(key);
+    const value = input.nextElementSibling as HTMLOutputElement;
+    input.addEventListener('input', () => {
+      save.settings[key] = input.valueAsNumber;
+      value.value = `${input.value}%`;
+      refreshAudio();
+      saveNow();
+    });
+  }
+  document.getElementById('guide-updates')?.addEventListener('click', showUpdate);
 }
 
 element('close').addEventListener('click', () => dialog.close());
+element('title-version').textContent = `v${version}`;
+titlePlay.addEventListener('click', resumeHeist);
+element('title-hideout').addEventListener('click', () => showHideout());
+home.addEventListener('click', () => {
+  window.clearTimeout(resultTimer);
+  setScreen('title');
+  titlePlay.focus();
+});
 help.addEventListener('click', guide);
 element('rooms').addEventListener('click', () => showHideout());
 gearButton.addEventListener('click', toggleGear);
 wait.addEventListener('click', () => act({ type: 'wait' }));
 sound.addEventListener('click', () => {
   save.settings.sound = !save.settings.sound;
-  syncAudio(save.settings.sound, save.settings.music);
+  refreshAudio();
   sound.innerHTML = icon(save.settings.sound ? 'sound' : 'mute');
   sound.setAttribute('aria-pressed', String(save.settings.sound));
   saveNow();
@@ -665,10 +756,8 @@ dialog.addEventListener('close', () => {
   if (tileFocusAfterDialog) tiles[state.player].focus({ preventScroll: true });
   tileFocusAfterDialog = false;
 });
-document.addEventListener('pointerdown', () => {
-  if (save.settings.sound) syncAudio(save.settings.sound, save.settings.music);
-}, { once: true });
-document.addEventListener('visibilitychange', () => syncAudio(save.settings.sound, save.settings.music));
+document.addEventListener('pointerdown', refreshAudio, { once: true });
+document.addEventListener('visibilitychange', refreshAudio);
 reduced.addEventListener('change', () => update(false, element('signal').textContent ?? ''));
 
 const controls: Record<string, Direction> = {
@@ -676,7 +765,7 @@ const controls: Record<string, Direction> = {
   ArrowDown: 'south', s: 'south', ArrowLeft: 'west', a: 'west', q: 'west',
 };
 window.addEventListener('keydown', event => {
-  if (dialog.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+  if (heist.hidden || dialog.open || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
   if (event.key === 'Escape' && blinkArmed) {
     toggleGear();
     return;
@@ -691,18 +780,16 @@ window.addEventListener('keydown', event => {
   }
 });
 update(false, state.turn ? message([], { type: 'move', direction: 'north' }) : floorPrompt(loadedRun?.site));
-if (state.status !== 'playing') {
-  tileFocusAfterDialog = true;
-  showResult();
-}
+if (history.state?.midnightScreen === 'heist') resumeHeist();
+else setScreen('title');
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   watchInstall(installApp, showInstall);
+  updateApp.hidden = false;
   updateApp.addEventListener('click', showUpdate);
-  window.addEventListener('load', () => {
-    void watchUpdate(install => {
-      applyUpdate = install;
-      updateApp.hidden = false;
-    }).catch(() => undefined);
-  }, { once: true });
+  checkUpdate = watchUpdate(install => {
+    applyUpdate = install;
+    showUpdateReady();
+  });
+  void checkUpdate.catch(() => undefined);
 }

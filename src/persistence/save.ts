@@ -4,7 +4,7 @@ import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts';
 import { SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
 
 const KEY = 'midnight:imperial-museum';
-export type Settings = { sound: boolean; music: boolean; motion: boolean };
+export type Settings = { sound: boolean; music: boolean; motion: boolean; musicVolume: number; effectsVolume: number };
 export type Save = {
   version: 12;
   roomId: string;
@@ -87,7 +87,8 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
 export function load(): Save {
   const empty: Save = {
-    version: 12, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 12, roomId: rooms[0].id, records: {},
+    settings: { sound: false, music: true, motion: true, musicVolume: 60, effectsVolume: 80 },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
@@ -107,6 +108,9 @@ export function load(): Save {
     }
     for (const key of ['sound', 'music', 'motion'] as const) {
       if (typeof value.settings?.[key] === 'boolean') empty.settings[key] = value.settings[key];
+    }
+    for (const key of ['musicVolume', 'effectsVolume'] as const) {
+      if (integer(value.settings?.[key], 0, 100)) empty.settings[key] = value.settings![key];
     }
     if (value.version >= 2) {
       if (integer(value.profile?.bank)) empty.profile.bank = value.profile.bank;

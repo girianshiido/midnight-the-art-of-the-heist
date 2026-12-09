@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 — Title screen and soundtrack
+
+- The illustrated title screen offers **Play** or **Continue**, the **Hideout**, and the current build number.
+- The installed app always offers an **Update** button. It reports whether a build is available and highlights a ready update in gold.
+- After Hours and Under Glass replace the synthesised score. Both original loops use FluidSynth and MuseScore General HQ. Music and sound effect volumes are saved separately.
+
 ## 0.13.0 — Install and update
 
 - The header’s **Install** button opens the browser’s install prompt where available and shows Home Screen steps on iPhone and iPad. It stays out of the way when MIDNIGHT runs as an installed app.

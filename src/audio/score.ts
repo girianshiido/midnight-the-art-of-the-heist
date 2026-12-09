@@ -1,13 +1,19 @@
 import type { TurnEvent } from '../core/engine';
+import type { Settings } from '../persistence/save';
 
 let context: AudioContext | undefined;
-let master: GainNode | undefined;
-let clock: number | undefined;
-let bar = 0;
-const chords = [[45, 55, 60, 64, 71], [41, 52, 57, 60, 67], [43, 53, 58, 62, 69], [40, 50, 56, 59, 65]];
+let effectsGain: GainNode | undefined;
+let musicGain: GainNode | undefined;
+type Scene = 'title' | 'heist';
+let currentTrack: Scene | undefined;
+const tracks = {
+  title: { ogg: './audio/after-hours.ogg', aac: './audio/after-hours.m4a' },
+  heist: { ogg: './audio/under-glass.ogg', aac: './audio/under-glass.m4a' },
+};
+const music = document.getElementById('background-music') as HTMLAudioElement;
 
 function note(midi: number, when: number, duration: number, volume: number, shape: OscillatorType) {
-  if (!context || !master) return;
+  if (!context || !effectsGain) return;
   const oscillator = context.createOscillator();
   const envelope = context.createGain();
   oscillator.type = shape;
@@ -15,38 +21,36 @@ function note(midi: number, when: number, duration: number, volume: number, shap
   envelope.gain.setValueAtTime(.0001, when);
   envelope.gain.exponentialRampToValueAtTime(volume, when + .018);
   envelope.gain.exponentialRampToValueAtTime(.0001, when + duration);
-  oscillator.connect(envelope).connect(master);
+  oscillator.connect(envelope).connect(effectsGain);
   oscillator.start(when);
   oscillator.stop(when + duration);
 }
 
-export function syncAudio(on: boolean, music: boolean) {
+export function syncAudio(settings: Settings, scene: Scene) {
+  const on = settings.sound && !document.hidden;
   if (on && !context) {
     try {
       context = new AudioContext();
-      master = context.createGain();
-      master.connect(context.destination);
+      effectsGain = context.createGain();
+      musicGain = context.createGain();
+      effectsGain.connect(context.destination);
+      musicGain.connect(context.destination);
+      context.createMediaElementSource(music).connect(musicGain);
     } catch { return; }
   }
-  if (!context || !master) return;
-  master.gain.setTargetAtTime(on && !document.hidden ? .5 : 0, context.currentTime, .02);
-  if (on && !document.hidden) void context.resume().catch(() => undefined);
-  window.clearInterval(clock);
-  if (on && music && !document.hidden) {
-    const playBar = () => {
-      if (!context || context.state !== 'running') return;
-      const notes = chords[bar++ % chords.length];
-      const start = context.currentTime + .06;
-      note(notes[0], start, 1.15, .12, 'sine');
-      note(notes[0] + 7, start + 1.39, .70, .075, 'sine');
-      notes.slice(1).forEach((value, i) => {
-        note(value, start + .21 + i * .026, 1.9, .029, 'triangle');
-      });
-      note(notes[4] + 12, start + 1.8, .63, .027, 'sine');
-    };
-    playBar();
-    clock = window.setInterval(playBar, 2670);
+  if (!context || !effectsGain || !musicGain) return;
+  effectsGain.gain.setTargetAtTime(on ? .7 * settings.effectsVolume / 100 : 0, context.currentTime, .02);
+  musicGain.gain.setTargetAtTime(on ? .55 * settings.musicVolume / 100 : 0, context.currentTime, .02);
+  if (on) void context.resume().catch(() => undefined);
+  if (!on || !settings.music || !settings.musicVolume) {
+    music.pause();
+    return;
   }
+  if (scene !== currentTrack) {
+    music.src = tracks[scene][music.canPlayType('audio/mp4; codecs="mp4a.40.2"') ? 'aac' : 'ogg'];
+    currentTrack = scene;
+  }
+  if (music.paused) void music.play().catch(() => undefined);
 }
 
 export function playTurn(events: readonly TurnEvent[], enabled: boolean, moved: boolean) {
