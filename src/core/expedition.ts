@@ -1,6 +1,7 @@
 import { rooms } from '../content/rooms.ts';
 import { cleanCircuit, helix } from '../content/helix.ts';
 import { manor } from '../content/manor.ts';
+import { casino, lastCall } from '../content/casino.ts';
 import {
   DIRECTIONS, SIZE, collected, startRoom, takeTurn, tileAt, turnPhase,
   type Action, type Direction, type GameState, type Kit, type Room,
@@ -8,10 +9,10 @@ import {
 
 export const FLOOR_COUNT = 3;
 export const MAX_CHARGES = 1;
-export const relics = [...rooms, ...helix, ...manor].flatMap(room => room.treasures);
+export const relics = [...rooms, ...helix, ...manor, ...casino].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour'] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour', 'casino', 'last-call'] as const;
 export type Site = typeof SITES[number];
 export type Operative = 'ghost' | 'switch' | 'moth';
 export type Haul = { value: number; relics: Record<string, number> };
@@ -24,6 +25,7 @@ export type Expedition = {
 export type Profile = {
   bank: number; escapes: number; collection: Record<string, number>;
   helixClears?: number; contractClears?: number;
+  bestLastCall?: number;
   dailyBests?: Record<string, number>; bestShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
 };
 
@@ -43,6 +45,10 @@ export const TOUR_ROUTE: readonly {
   { site: 'helix', tier: 2, label: 'ARGUS Vault', rule: 'sealed-relay' },
   { site: 'manor', tier: 2, label: 'Portrait Library', rule: 'all-loot' },
 ];
+
+export function lastCallUnlocked(profile: Profile): boolean {
+  return (profile.collection[casino[2].treasures[0].name] ?? 0) > 0;
+}
 
 export function tourUnlocked(profile: Profile): boolean {
   return TOUR_KEYS.every(({ relic }) => (profile.collection[relic.name] ?? 0) > 0);
@@ -65,17 +71,19 @@ export function dailySeed(day: string): number {
 export function floorsFor(site?: Site): number {
   if (site === 'endless') return Infinity;
   if (site === 'tour') return TOUR_ROUTE.length;
-  return site === 'contract' || site === 'daily' ? 1 : FLOOR_COUNT;
+  return sealedKit(site) ? 1 : FLOOR_COUNT;
 }
 
 export function sealedKit(site?: Site): boolean {
-  return site === 'contract' || site === 'daily';
+  return site === 'contract' || site === 'daily' || site === 'last-call';
 }
 
 export function siteName(site?: Site): string {
   switch (site) {
     case 'helix': return 'Helix Bank';
     case 'manor': return 'Blackwood Manor';
+    case 'casino': return 'Royal Casino';
+    case 'last-call': return 'Last Call';
     case 'contract': return 'Clean Circuit';
     case 'daily': return 'Daily Heist';
     case 'endless': return 'Night Shift';
@@ -86,7 +94,7 @@ export function siteName(site?: Site): string {
 
 export function floorLabel(run: Expedition): string {
   if (run.site === 'daily') return `Daily Heist · ${run.day}`;
-  if (run.site === 'contract') return 'Contract';
+  if (run.site === 'contract' || run.site === 'last-call') return 'Contract';
   if (run.site === 'endless') return `Floor ${run.floor + 1}`;
   return `Floor ${run.floor + 1} of ${floorsFor(run.site)}`;
 }
@@ -122,6 +130,9 @@ function transform(base: Room, turns: number, mirror: boolean): Room {
     shadows: base.shadows?.map(tile),
     creaks: base.creaks?.map(tile),
     passage: base.passage ? [tile(base.passage[0]), tile(base.passage[1])] : undefined,
+    shutters: base.shutters?.map(shutter => ({
+      ...shutter, between: [tile(shutter.between[0]), tile(shutter.between[1])],
+    })),
     relay: base.relay === undefined ? undefined : tile(base.relay),
     security: base.security?.map(device => device.kind === 'camera'
       ? { ...device, tile: tile(device.tile), scan: device.scan.map(facing => facing ? direction(facing) : null) }
@@ -136,6 +147,9 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
   const reserved = new Set([room.start, room.exit, ...room.walls, ...room.treasures.map(treasure => treasure.tile)]);
   if (room.relay !== undefined) reserved.add(room.relay);
   for (const tile of room.passage ?? []) reserved.add(tile);
+  for (const shutter of room.shutters ?? []) {
+    for (const tile of shutter.between) reserved.add(tile);
+  }
   for (const device of room.security ?? []) reserved.add(device.tile);
   const free = Array.from({ length: SIZE ** 2 }, (_, tile) => tile).filter(tile => !reserved.has(tile));
   const bonusTile = free.splice(pick(free.length), 1)[0];
@@ -148,11 +162,16 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
   const wallTiles = free.filter(tile => !deviceEntries.has(tile) && !terrain.includes(tile)
     && !room.patrol.some(step => step.tile === tile));
   const pillar = floor > 0 && pick(2) ? wallTiles[pick(wallTiles.length)] : undefined;
+  const shutters = room.shutters?.map(shutter => {
+    const shift = pick(shutter.open.length);
+    return { ...shutter, open: [...shutter.open.slice(shift), ...shutter.open.slice(0, shift)] };
+  });
   return {
     ...room,
+    shutters,
     walls: pillar === undefined ? room.walls : [...room.walls, pillar],
     patrol: [...room.patrol.slice(phase), ...room.patrol.slice(0, phase)],
-    treasures: room.treasures.map((treasure, i) => i === 1 && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
+    treasures: room.treasures.map((treasure, i) => i === 1 && !room.casino && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
   };
 }
 
@@ -221,9 +240,11 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     return room;
   }
   if (site === 'contract') return cleanCircuit;
+  if (site === 'last-call') return lastCall;
   const pick = random(seed ^ Math.imul(floor + 1, 0x9e3779b9));
   const templates = variants[floor];
-  const base = site === 'manor' ? manor[floor] : site === 'helix' ? helix[floor] : rooms[templates[pick(templates.length)]];
+  const base = site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
+    : site === 'helix' ? helix[floor] : rooms[templates[pick(templates.length)]];
   const blueprint = {
     ...base,
     id: site === 'museum' ? 'expedition-' + floor : base.id,
@@ -303,6 +324,7 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
   const bank = previousDaily === undefined ? profile.bank + haul.value : profile.bank;
   const updated = { ...profile, bank, escapes: profile.escapes + 1, collection };
   if (run.site === 'helix' && !canDescend(run)) updated.helixClears = (profile.helixClears ?? 0) + 1;
+  if (run.site === 'last-call') updated.bestLastCall = Math.min(profile.bestLastCall ?? Infinity, run.state.turn);
   if (run.site === 'contract') updated.contractClears = (profile.contractClears ?? 0) + 1;
   if (run.site === 'daily' && run.day) {
     const best = profile.dailyBests?.[run.day] ?? Infinity;

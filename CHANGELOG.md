@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — Royal Casino
+
+- Three seeded casino floors add brass shutters that govern crossing and sight on the next turn. The House Vault combines timed openings with a camera sweep.
+- Six casino relics extend the collection. Secure The Night Dividend to unlock Last Call, a fixed full-loot contract with a sealed kit and a one-detection limit.
+- Added casino backdrop, emerald board art, and accessible shutter previews. Save version 7 preserves earlier expeditions and records.
+
 ## 0.6.0 — The Grand Tour
 
 - Three collected relics unlock a six-floor expedition across the Imperial Museum, Helix Bank, and Blackwood Manor. All three operatives can attempt it with one kit and a shared alarm meter.

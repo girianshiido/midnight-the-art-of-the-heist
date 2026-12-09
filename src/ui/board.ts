@@ -1,4 +1,4 @@
-import { SIZE, collected, hasTarget, securityFacing, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
+import { SIZE, collected, hasTarget, securityFacing, shutterOpen, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
 import type { Operative } from '../core/expedition';
 
 export type BoardFrame = {
@@ -9,7 +9,7 @@ export type BoardFrame = {
   moves: readonly number[];
   beams: { camera: readonly number[]; laser: readonly number[] };
   blackout: boolean;
-  bank: boolean;
+  scene: 'museum' | 'helix' | 'manor' | 'casino';
   operative?: Operative;
   usingPassage: boolean;
   blinking?: boolean;
@@ -63,7 +63,10 @@ function random(seed: number) {
   };
 }
 
-function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, bank: boolean, manor: boolean) {
+function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, scene: BoardFrame['scene']) {
+  const bank = scene === 'helix';
+  const manor = scene === 'manor';
+  const casino = scene === 'casino';
   const [x, y] = center(tile);
   const rng = random(tile * 31 + 29627);
   const light = (tile + Math.floor(tile / 5)) % 2 === 0;
@@ -74,7 +77,8 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, b
     ['#423443', '#271f30', '#362c3c', '#222237'],
     ['#364153', '#202c3b', '#2b394a', '#1a2934'],
   ];
-  const palette = manor ? ['#694937', '#34251f', '#573b2b', '#30221d']
+  const palette = casino ? ['#185340', '#142c27', '#104137', '#0c2524']
+    : manor ? ['#694937', '#34251f', '#573b2b', '#30221d']
     : bank ? ['#225051', '#132a30', '#1d3b43', '#11232c'] : palettes[roomIndex % palettes.length];
   const base = ctx.createLinearGradient(x - 50, y - 50, x + 24, y + 50);
   base.addColorStop(0, palette[light ? 0 : 2]);
@@ -86,7 +90,26 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, b
   ctx.beginPath();
   ctx.rect(x - 48, y - 48, 96, 96);
   ctx.clip();
-  if (manor) {
+  if (casino) {
+    ctx.translate(x, y);
+    ctx.strokeStyle = '#d7b17c42';
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(-38, -38, 76, 76);
+    poly(ctx, [-44, -33, -33, -44, -23, -44, -44, -23], '#ac826043');
+    poly(ctx, [44, 33, 33, 44, 23, 44, 44, 23], '#ac826043');
+    ctx.beginPath();
+    ctx.arc(0, 0, 25, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 33, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#cc96693e';
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      diamond(ctx, Math.cos(angle) * 29, Math.sin(angle) * 29, 1.8, '#d7b17c8a');
+    }
+    ctx.translate(-x, -y);
+  } else if (manor) {
     // Each tile alternates the direction of the parquet.
     ctx.translate(x, y);
     if (!light) ctx.rotate(Math.PI / 2);
@@ -116,7 +139,7 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, b
       ctx.fillRect(x + n - 1, y + 35, 2, 8);
     }
   }
-  for (let i = 0; i < (manor ? 0 : bank ? 7 : 17); i++) {
+  for (let i = 0; i < (manor || casino ? 0 : bank ? 7 : 17); i++) {
     const start = x - 76 + rng() * 145;
     ctx.beginPath();
     ctx.moveTo(start, y - 52);
@@ -133,6 +156,38 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, b
   ctx.strokeRect(x - 47.5, y - 47.5, 95, 95);
   for (const [dx, dy] of [[-45, -45], [45, -45], [-45, 45], [45, 45]]) {
     diamond(ctx, x + dx, y + dy, 3.2, '#c6a57550');
+  }
+}
+
+function casinoShutters(ctx: CanvasRenderingContext2D, room: Room, nextTurn: number) {
+  for (const shutter of room.shutters ?? []) {
+    const [a, b] = shutter.between;
+    const [ax, ay] = center(a);
+    const [bx, by] = center(b);
+    const open = shutterOpen(shutter, nextTurn);
+    ctx.save();
+    ctx.translate((ax + bx) / 2, (ay + by) / 2);
+    if (ax !== bx) ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#101614';
+    ctx.fillRect(-44, -5, 88, 10);
+    if (!open) {
+      ctx.fillStyle = '#8b5636';
+      ctx.fillRect(-36, -7, 72, 14);
+      ctx.strokeStyle = '#f5cb91';
+      ctx.lineWidth = 2.8;
+      ctx.strokeRect(-36, -7, 72, 14);
+      for (let n = -32; n <= 24; n += 8) {
+        ctx.beginPath();
+        ctx.moveTo(n, 6);
+        ctx.lineTo(n + 7, -6);
+        ctx.stroke();
+      }
+    }
+    for (const x of [-39, 39]) {
+      diamond(ctx, x, 0, 8, '#131b19');
+      diamond(ctx, x, 0, 5.3, open ? '#cbedd8' : '#f5cb91');
+    }
+    ctx.restore();
   }
 }
 
@@ -331,7 +386,7 @@ export class Board {
       this.floorLayer.width = this.floorLayer.height = 1000;
       const ctx = this.floorLayer.getContext('2d')!;
       ctx.scale(2, 2);
-      for (let tile = 0; tile < SIZE * SIZE; tile++) floor(ctx, tile, roomIndex, frame.bank, Boolean(room.manor));
+      for (let tile = 0; tile < SIZE * SIZE; tile++) floor(ctx, tile, roomIndex, frame.scene);
       this.room = room;
     }
     this.frame = frame;
@@ -416,6 +471,8 @@ export class Board {
         diamond(ctx, x, y + 39, 3.3, frame.blinking ? COLORS.gold : COLORS.teal);
       }
     }
+
+    if (room.casino) casinoShutters(ctx, room, (ratio < .8 ? previous.state.turn : frame.state.turn) + 1);
 
     for (const device of room.security ?? []) {
       const [x, y] = center(device.tile);

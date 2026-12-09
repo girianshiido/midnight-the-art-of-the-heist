@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
-import { DIRECTIONS, takeTurn } from '../src/core/engine.ts';
+import { DIRECTIONS, takeTurn, tileAt } from '../src/core/engine.ts';
 import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
@@ -236,14 +236,19 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
-async function playRoute(page, entry) {
+async function playRoute(page, entry, touch = false) {
   const route = cleanRoute(entry);
   assert.ok(route, 'clean route: ' + entry.name);
+  let player = entry.start;
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
     else if (action.type === 'relay' || action.type === 'passage') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-gadget="${action.type}"]`).tap();
+      if (action.type === 'passage') player = entry.passage.find(tile => tile !== player);
+    } else if (touch) {
+      player = tileAt(player, action.direction);
+      await page.locator(`[data-tile="${player}"]`).tap();
     } else await page.keyboard.press(keys[action.direction]);
     await page.waitForTimeout(130);
   }
@@ -281,7 +286,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 6);
+    assert.equal(starting.version, 7);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -525,6 +530,60 @@ async function playTour(browser) {
   } finally { await context.close(); }
 }
 
+async function playCasino(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Royal Casino').tap();
+    assert.equal(await button(page, 'Last Call').count(), 0);
+    await page.locator('#choose-casino-switch').tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.site, 'casino');
+    assert.equal(run.state.kit.charges.jam, 1);
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, 'casino');
+      if (floor === 2) {
+        await page.reload();
+        await page.getByText('Floor 3 of 3', { exact: true }).waitFor();
+        assert.equal((await save(page)).expedition.masks.length, 2);
+      }
+      assert.equal(await page.locator('body').getAttribute('data-site'), 'casino');
+      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      const [gate] = room.shutters;
+      const before = await page.locator(`[data-tile="${gate.between[0]}"]`).getAttribute('aria-label');
+      assert.match(before, /shutter to [A-E][1-5] (open|closed) next turn/);
+      await playRoute(page, room, true);
+      assert.equal((await save(page)).expedition.state.alarm, 0);
+      if (floor < 2) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    assert.equal((await save(page)).profile.collection['The Night Dividend'], 1);
+    assert.match(await page.locator('.hideout-notice').textContent(), /Last Call is now open/);
+    await button(page, 'Royal Casino').tap();
+    await button(page, 'Last Call').tap();
+    await button(page, 'Start Last Call').tap();
+    assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
+    assert.equal(await page.locator('#target').textContent(), 'All relics (0/2)');
+    const contract = (await save(page)).expedition;
+    assert.ok(Object.values(contract.state.kit.charges).every(charge => charge === 0));
+    const room = roomForFloor(contract.seed, 0, 'last-call');
+    await playRoute(page, room, true);
+    await button(page, 'Extract').tap();
+    const turns = cleanRoute(room).length;
+    assert.equal((await save(page)).profile.bestLastCall, turns);
+    await button(page, 'Heist Records').tap();
+    assert.match(await page.locator('.replay-records').filter({ hasText: 'Last Call' }).textContent(), new RegExp(`${turns} turns`));
+    console.log('Royal Casino touchscreen route, shutter announcements, resumption, and Last Call verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -535,6 +594,7 @@ try {
     await playReplay(engine);
     await playManor(engine);
     await playTour(engine);
+    await playCasino(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
@@ -543,6 +603,7 @@ try {
       await layout(engine, 'WebKit');
       await playManor(engine);
       await playTour(engine);
+      await playCasino(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

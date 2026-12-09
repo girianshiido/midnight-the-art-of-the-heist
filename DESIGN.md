@@ -57,3 +57,12 @@ The seeded transforms preserve the passage, the cache and marked terrain. The ge
 Three relics already banked in the collection unlock a six-floor route through the three buildings. Museum, bank, and manor each supply a first pass and an advanced floor. The three operatives offer different ways to reserve the shared kit for later hazards. There is no charge refill or alarm reset at site boundaries. The record requires extraction on the final floor. Earlier exits pay the current haul.
 
 The back half has a fixed roster of the Crown Chamber, ARGUS Vault, and Portrait Library to hold maximum loot constant across seeds. ARGUS has no relay. Its layouts are checked with the relay already removed. The library exit requires the Moonstone Reliquary from the passage cache in addition to the Testament. Total elapsed turns are accumulated at each descent and saved with the current expedition. Final records rank by loot, then by lower alarm, then by fewer turns.
+
+
+## Royal Casino
+
+A shutter guards an edge between adjacent tiles. Movement and sight both use the upcoming shutter phase. A closed shutter stops a sightline and blocks movement in both directions. A Blink traces two edges before spending its charge. The camera and patrol share the same sight rules, and the camera blackout leaves the shutter schedule running.
+
+The Velvet Foyer teaches alternating crossings. The Roulette Salon places both prizes across the divide and the exit on the entrance side. The House Vault adds a rotating camera and longer guard sight. Each authored guard patrol stays on its side of the shutters. Seeded generation transforms the edges with the room, varies their opening phases, and reserves both endpoints from added walls. Its solver checks the gate cycle alongside patrol and security phases.
+
+Last Call unlocks when the Night Dividend is secured. It uses a fixed vault layout, a distinct shutter cycle, a sealed kit, and a one-detection limit. Both relics are required. The fastest successful run is saved locally. Existing Grand Tour, Daily Heist, and Night Shift layouts remain available with their original routes.

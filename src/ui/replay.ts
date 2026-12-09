@@ -69,6 +69,7 @@ export function recordsPanel(profile: Profile): string {
       <p>${profile.bestTour ? tourScore(profile.bestTour) : 'Extract on floor six to set a record.'}</p>
       <p>Records rank by haul, then lower alarm and fewer turns.</p>
     </section>
+    ${profile.bestLastCall ? `<section class="replay-records"><h3>Last Call</h3><p>${profile.bestLastCall} turns</p></section>` : ''}
     <section class="replay-records"><h3>Daily Heist</h3>
       ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><time datetime="${day}">${day}</time><strong>${turns} turns</strong></li>`).join('')}</ol>`
         : '<p>Your successful daily extractions appear here.</p>'}

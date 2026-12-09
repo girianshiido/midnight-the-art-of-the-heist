@@ -18,6 +18,7 @@ export type Kit = {
 export type TreasureKind = 'diamond' | 'scarab' | 'cameo' | 'idol' | 'ruby' | 'mask';
 export type Treasure = { tile: number; name: string; kind: TreasureKind; value: number; target?: true };
 export type PatrolStep = { tile: number; facing: Direction };
+export type Shutter = { between: readonly [number, number]; open: readonly boolean[] };
 export type SecurityDevice =
   | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[] }
   | { kind: 'laser'; tile: number; range: number; facing: Direction; pulse: readonly boolean[] };
@@ -33,6 +34,8 @@ export type Room = {
   relay?: number;
   allLoot?: true;
   manor?: true;
+  casino?: true;
+  shutters?: readonly Shutter[];
   shadows?: readonly number[];
   creaks?: readonly number[];
   passage?: readonly [number, number];
@@ -91,18 +94,31 @@ export function nextGuard(room: Room, state: GameState, action?: Action['type'])
   return action === 'decoy' ? reverse(guardAt(room, phase)) : guardAt(room, phase + 1);
 }
 
-function ray(room: Room, step: PatrolStep, range: number): number[] {
+export function shutterOpen(shutter: Shutter, turn: number): boolean {
+  return shutter.open[turn % shutter.open.length];
+}
+
+function shutterBlocks(room: Room, from: number, to: number, turn: number): boolean {
+  return room.shutters?.some(shutter => {
+    const [a, b] = shutter.between;
+    return ((a === from && b === to) || (a === to && b === from)) && !shutterOpen(shutter, turn);
+  }) ?? false;
+}
+
+function ray(room: Room, step: PatrolStep, range: number, turn: number): number[] {
   const tiles: number[] = [];
+  let previous = step.tile;
   for (let distance = 1; distance <= range; distance++) {
     const tile = tileAt(step.tile, step.facing, distance);
-    if (tile === undefined || room.walls.includes(tile)) break;
+    if (tile === undefined || room.walls.includes(tile) || shutterBlocks(room, previous, tile, turn)) break;
     tiles.push(tile);
+    previous = tile;
   }
   return tiles;
 }
 
-export function sight(room: Room, step: PatrolStep): number[] {
-  return ray(room, step, room.sightRange ?? 2).filter(tile => !room.shadows?.includes(tile));
+export function sight(room: Room, step: PatrolStep, turn = 0): number[] {
+  return ray(room, step, room.sightRange ?? 2, turn).filter(tile => !room.shadows?.includes(tile));
 }
 
 export function securityFacing(device: SecurityDevice, turn: number): Direction | null {
@@ -116,7 +132,7 @@ export function electronicSight(room: Room, turn: number, disabled: boolean) {
   if (!disabled) {
     for (const device of room.security ?? []) {
       const facing = securityFacing(device, turn);
-      if (facing) beams[device.kind].push(...ray(room, { tile: device.tile, facing }, device.range));
+      if (facing) beams[device.kind].push(...ray(room, { tile: device.tile, facing }, device.range, turn));
     }
   }
   return beams;
@@ -125,7 +141,7 @@ export function electronicSight(room: Room, turn: number, disabled: boolean) {
 export function turnPhase(room: Room, turn: number): string {
   return [turn % room.patrol.length, ...(room.security ?? []).map(device =>
     turn % (device.kind === 'camera' ? device.scan.length : device.pulse.length),
-  )].join(':');
+  ), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length)].join(':');
 }
 
 export function hasTarget(room: Room, state: Pick<GameState, 'carried'>): boolean {
@@ -150,7 +166,14 @@ export function destination(room: Room, state: GameState, action: Action): numbe
   if (action.type === 'softstep' && !room.creaks?.length) return;
   if (!('direction' in action)) return state.player;
   const tile = tileAt(state.player, action.direction, action.type === 'blink' ? 2 : 1);
-  if (tile !== undefined && !room.walls.includes(tile)) return tile;
+  if (tile === undefined || room.walls.includes(tile)) return;
+  if (room.shutters?.length) {
+    const nextTurn = state.turn + 1;
+    const step = tileAt(state.player, action.direction)!;
+    if (shutterBlocks(room, state.player, step, nextTurn)
+      || (action.type === 'blink' && shutterBlocks(room, step, tile, nextTurn))) return;
+  }
+  return tile;
 }
 
 export function takeTurn(room: Room, previous: GameState, action: Action): { state: GameState; events: TurnEvent[] } {
@@ -197,7 +220,7 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
     const beams = electronicSight(room, state.turn, Boolean(state.relayOff || state.kit?.jam));
     const laser = beams.laser.includes(player);
     const camera = !state.kit?.smoke && beams.camera.includes(player);
-    const watched = !state.kit?.smoke && sight(room, guard).includes(player);
+    const watched = !state.kit?.smoke && sight(room, guard, state.turn).includes(player);
     const creak = player !== previous.player && !previous.kit?.softstep && room.creaks?.includes(player);
     if (laser || camera || watched || creak) {
       const limit = room.alarmLimit ?? ALARM_LIMIT;

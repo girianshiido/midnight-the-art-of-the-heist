@@ -5,7 +5,7 @@ import { SITES, MAX_CHARGES, dailySeed, floorsFor, relics, roomForFloor, sealedK
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 6;
+  version: 7;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -77,14 +77,14 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
 export function load(): Save {
   const empty: Save = {
-    version: 6, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 7, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 6)) return empty;
+    if (!integer(value.version, 1, 7)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -111,6 +111,7 @@ export function load(): Save {
       if (typeof featured === 'string' && Object.hasOwn(empty.profile.collection, featured)) empty.profile.featured = featured;
       const best = value.profile?.bestShift;
       if (best && integer(best.floors, 1) && integer(best.loot, 1)) empty.profile.bestShift = best;
+      if (integer(value.profile?.bestLastCall, 1)) empty.profile.bestLastCall = value.profile.bestLastCall;
       const tour = value.profile?.bestTour;
       if (tour && integer(tour.loot, 1) && integer(tour.alarm, 0, ALARM_LIMIT - 1) && tour.alarm % 2 === 0
         && integer(tour.turns, floorsFor('tour'))) {

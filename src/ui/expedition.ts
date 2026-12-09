@@ -1,8 +1,9 @@
 import { ALARM_LIMIT, GADGETS, nextGuard, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, TOUR_ROUTE, floorLabel, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
+import { MAX_RELICS, TOUR_ROUTE, floorLabel, lastCallUnlocked, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
 import { manor } from '../content/manor';
+import { casino } from '../content/casino';
 import { featuredRelic } from './replay';
 
 const number = new Intl.NumberFormat('en');
@@ -28,7 +29,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
     <p>${run ? `${run.site === 'daily' ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
-      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
       <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
@@ -53,6 +54,27 @@ export function manorPanel(): string {
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
+export function casinoPanel(profile: Profile): string {
+  const unlocked = lastCallUnlocked(profile);
+  return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Royal Casino</h2>
+    <p>Time your crossings through brass shutters. Closing them cuts off sight as well as movement. A camera watches the House Vault.</p>
+    <ul class="gear-list"><li><button type="button" id="choose-casino-ghost" autofocus><span><strong>The Ghost</strong><small>Use the Clockwork Decoy to hold the guard for a turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
+    <li><button type="button" id="choose-casino-switch"><span><strong>The Switch</strong><small>Use the Pulse Key to disable the vault camera.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li></ul>
+    ${unlocked ? '' : '<p class="security-guide">Secure The Night Dividend to unlock Last Call.</p>'}
+    <div class="dialog-actions">
+      ${unlocked ? '<button class="action subtle" id="select-last-call" type="button">Last Call</button>' : ''}
+      <button class="action subtle" id="back-hideout" type="button">Back to Hideout</button>
+    </div>`;
+}
+
+export function lastCallPanel(profile: Profile): string {
+  return `<p class="eyebrow">Royal Casino contract</p><h2 id="dialog-title">Last Call</h2>
+    <p>Clean out the House Vault. The shutters have a new cycle, both relics are required, and your kit is sealed. A single detection ends the attempt.</p>
+    ${profile.bestLastCall ? `<p class="replay-detail">Personal best · ${profile.bestLastCall} turns</p>` : ''}
+    <div class="dialog-actions"><button class="action primary" id="start-last-call" type="button" autofocus>Start Last Call</button>
+    <button class="action subtle" id="back-casino" type="button">Back to Royal Casino</button></div>`;
+}
+
 export function contractPanel(profile: Profile): string {
   return `<p class="eyebrow">Helix Bank contract</p><h2 id="dialog-title">Clean Circuit</h2>
     <p>Steal the Helix Cipher and the Ledger of Glass. The relay is sealed and your kit is empty. A single detection ends the contract.</p>
@@ -64,7 +86,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: rooms, label: 'Imperial Museum' }, { places: helix, label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: rooms, label: 'Imperial Museum' }, { places: helix, label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;
@@ -87,7 +109,7 @@ export function gearPanel(room: Room, run: Expedition): string {
   const relayReady = room.relay === state.player && !state.relayOff;
   if (sealedKit(run.site)) return `<p class="eyebrow">${siteName(run.site)}</p><h2 id="dialog-title">Gear</h2><p>Your kit is sealed. Read the next security cycle and use the wait action to time each crossing.</p>`;
   return `<p class="eyebrow">Expedition kit</p><h2 id="dialog-title">Gear</h2>
-    <p>Each gadget has one charge per expedition.${room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
+    <p>Each gadget has one charge per expedition.${room.casino ? ' Shutters cycle on every turn. Blink also needs an open crossing.' : room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
     ${state.kit?.softstep ? `<p class="hideout-notice">Softstep active for ${state.kit.softstep === 1 ? 'one more move' : 'two moves'}.</p>` : ''}
     <ul class="gear-list">${passageReady ? '<li><button type="button" data-gadget="passage" autofocus><span><strong>Use secret passage</strong><small>Cross to the other end in one turn. The guard keeps patrolling.</small></span></button></li>' : ''}
     ${relayReady ? '<li><button type="button" data-gadget="relay"><span><strong>Cut the relay</strong><small>Spend a turn to silence cameras and lasers for the rest of this floor.</small></span></button></li>' : ''}
@@ -122,7 +144,7 @@ export function expeditionResult(run: Expedition, haul: number, next?: Room): st
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
       <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout(run).length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}. ${next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}. ${next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="extract" type="button" autofocus>Extract</button>
       ${next ? '<button class="action subtle" id="descend" type="button">Go deeper</button>' : ''}
