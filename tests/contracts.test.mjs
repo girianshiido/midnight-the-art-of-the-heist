@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TRIALS, TRIAL_SITES } from '../src/content/contracts.ts';
-import { guardsAt, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
+import { electronicSight, guardsAt, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
 import { canDescend, roomForFloor, secureExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 test('each contract has a clean route that uses its intended mechanic and no unintended gadget', () => {
-  const mechanics = ['blink', 'softstep', 'mirror', 'decoy', 'smoke'];
+  const mechanics = ['blink', 'softstep', 'mirror', 'decoy', 'smoke', 'relay'];
   for (const [index, site] of TRIAL_SITES.entries()) {
     const { room, gadget } = TRIALS[site];
     const start = startExpedition(14, site);
@@ -23,6 +23,26 @@ test('each contract has a clean route that uses its intended mechanic and no uni
   assert.equal(cleanRoute(TRIALS['double-reflection'].room), undefined);
 });
 
+test('ARGUS relays must be cut in order and the lockdown uses its own security cycle', () => {
+  const { room } = TRIALS['argus-core'];
+  const initial = startRoom(room);
+  const cut = { type: 'relay' };
+  const early = { ...initial, player: room.core.terminals[1] };
+  assert.equal(takeTurn(room, early, cut).state, early);
+  const sealed = takeTurn(room, { ...initial, player: room.treasures[0].tile }, { type: 'wait' }).state;
+  assert.equal(sealed.carried, 0);
+  const lockdown = takeTurn(room, { ...initial, player: room.core.terminals[0] }, cut).state;
+  assert.equal(lockdown.coreStage, 1);
+  assert.notDeepEqual(electronicSight(room, 1, false), electronicSight(room, 1, false, 0, 1));
+  assert.equal(takeTurn(room, lockdown, cut).state, lockdown);
+  const offline = takeTurn(room, { ...lockdown, player: room.core.terminals[1] }, cut).state;
+  assert.equal(offline.coreStage, 2);
+  assert.deepEqual(electronicSight(room, offline.turn, false, 0, 2), { laser: [], camera: [] });
+  assert.equal(takeTurn(room, { ...offline, player: room.treasures[0].tile }, { type: 'wait' }).state.carried, 1);
+  const route = cleanRoute(room);
+  assert.equal(route.filter(action => action.type === 'relay').length, 2);
+  assert.ok(route.length < room.turnLimit);
+});
 test('the countdown allows extraction on the final turn and expires after a legal non-exit action', () => {
   const room = { ...TRIALS['quick-change'].room, patrol: [{ tile: 2, facing: 'east' }] };
   const last = { ...startRoom(room), player: 21, turn: 17, carried: 7 };

@@ -157,6 +157,8 @@ async function play(browser) {
     assert.equal(await page.locator('.room-list button:enabled').count(), 5);
     await page.getByRole('dialog').getByRole('button', { name: /Sapphire Gallery/ }).tap();
     assert.equal(await page.locator('#room-title').textContent(), rooms[0].name);
+    await page.getByRole('button', { name: 'Sound', exact: true }).tap();
+    await page.waitForFunction(() => !document.querySelector('#background-music').paused);
 
     // The guard returns to C3 on turn four.
     await page.locator('[data-tile="21"]').tap();
@@ -168,6 +170,11 @@ async function play(browser) {
     await page.locator('[data-tile="12"]').tap();
     await page.getByRole('dialog').waitFor();
     assert.match(await page.getByRole('dialog').textContent(), /Caught after midnight/);
+    await page.waitForFunction(() => {
+      const defeat = document.querySelector('#defeat-music');
+      return defeat.src.includes('lights-out') && !defeat.paused && document.querySelector('#background-music').paused;
+    });
+    await page.waitForFunction(() => document.querySelector('#defeat-music').ended && !document.querySelector('#background-music').paused);
     await page.getByRole('button', { name: 'Try again' }).tap();
     assert.equal(await turn.textContent(), 'Turn 00');
 
@@ -271,7 +278,7 @@ async function playExpedition(browser) {
   } finally { await context.close(); }
 }
 
-async function playRoute(page, entry, touch = false, onMirror = undefined, route = cleanRoute(entry)) {
+async function playRoute(page, entry, touch = false, onChange = undefined, route = cleanRoute(entry)) {
   assert.ok(route, 'clean route: ' + entry.name);
   let player = entry.start;
   for (const action of route) {
@@ -286,11 +293,12 @@ async function playRoute(page, entry, touch = false, onMirror = undefined, route
     } else if (action.type === 'mirror') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-mirror="${action.index}"]`).tap();
-      await onMirror?.();
+      await onChange?.();
     } else if (action.type === 'relay' || action.type === 'passage') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-gadget="${action.type}"]`).tap();
       if (action.type === 'passage') player = entry.passage.find(tile => tile !== player);
+      if (action.type === 'relay' && entry.core) await onChange?.();
     } else if (touch) {
       player = tileAt(player, action.direction);
       await page.locator(`[data-tile="${player}"]`).tap();
@@ -748,17 +756,24 @@ async function playTrialContracts(browser) {
       const active = (await save(page)).expedition;
       assert.equal(active.site, id);
       assert.deepEqual(active.state, startExpedition(active.seed, id).state);
-      if (room.turnLimit) assert.match(await page.locator('#room-number').textContent(), /18 turns left/);
+      if (room.turnLimit) assert.match(await page.locator('#room-number').textContent(), new RegExp(`${room.turnLimit} turns left`));
       assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
       if (room.extraPatrols?.length) {
         assert.equal(await page.locator('#tiles [aria-label*="guard ends next turn here"]').count(), 2);
         assert.equal(await page.locator('#tiles [aria-label*="silver guard facing"]').count(), 1);
       }
       const route = cleanRoute(room, true, active.state);
-      await playRoute(page, room, true, undefined, route);
+      await playRoute(page, room, true, room.core ? async () => {
+        const checkpoint = (await save(page)).expedition;
+        await page.reload();
+        await page.getByRole('button', { name: 'Gear', exact: true }).waitFor();
+        assert.deepEqual((await save(page)).expedition, checkpoint);
+        assert.equal(await page.locator('#wing').textContent(), checkpoint.state.coreStage === 1 ? 'Lockdown' : 'Core offline');
+      } : undefined, route);
       await button(page, 'Extract').tap();
       assert.deepEqual((await save(page)).profile.trialBests[id], { turns: route.length, alarm: 0 });
     }
+    assert.equal((await save(page)).profile.collection['The ARGUS Core'], 1);
     await button(page, 'Contract Board').tap();
     assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
     await page.reload();

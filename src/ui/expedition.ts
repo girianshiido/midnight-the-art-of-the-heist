@@ -1,4 +1,4 @@
-import { ALARM_LIMIT, mirrorSlash, nextGuard, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
+import { ALARM_LIMIT, mirrorSlash, nextGuard, relayTile, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
 import { MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, expeditionLoadout, floorLabel, isDaily, lastCallUnlocked, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
@@ -92,7 +92,7 @@ export function trialPanel(profile: Profile): string {
       const { location, room } = TRIALS[id];
       const best = profile.trialBests?.[id];
       return `<li><button type="button" data-trial="${id}"${index === 0 ? ' autofocus' : ''}>
-        <span><strong>${room.name}</strong><small>${location} · ${room.briefing}</small>
+        <span><strong>${room.name}</strong><small>${location}${room.core ? ' · Security boss' : ''} · ${room.briefing}</small>
         ${best ? `<small class="trial-record">${best.alarm} alarm · ${best.turns} turns</small>` : ''}</span>
       </button></li>`;
     }).join('')}</ul>
@@ -110,7 +110,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: rooms, label: 'Imperial Museum' }, { places: helix, label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: rooms, label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;
@@ -126,7 +126,18 @@ export function gearPanel(room: Room, run: Expedition): string {
   const decoyStep = nextGuard(room, state, 'decoy');
   const passageControl = room.passage?.includes(state.player)
     ? '<li><button type="button" data-gadget="passage" autofocus><span><strong>Use secret passage</strong><small>Cross to the other end in one turn. The guard keeps patrolling.</small></span></button></li>' : '';
-  const relayReady = room.relay === state.player && !state.relayOff;
+  const relayReady = relayTile(room, state) === state.player;
+  if (room.core) {
+    const stage = state.coreStage ?? 0;
+    const next = room.core.terminals[stage];
+    const switched = relayReady ? takeTurn(room, state, { type: 'relay' }).state : state;
+    const warning = switched.status === 'captured' ? 'You will be caught.' : switched.alarm > state.alarm ? 'Alarm will rise by two.' : 'No alarm this turn.';
+    const detail = stage === 0 ? 'Starts lockdown and unlocks Relay 2.' : 'Powers down the cameras and lasers, and unseals the core.';
+    return `<p class="eyebrow">ARGUS Core</p><h2 id="dialog-title">Gear</h2>
+      <p>${next === undefined ? 'Both relays are cut. Take the core and reach the exit.' : `Relay ${stage + 1} is at ${tileName(next)}. Stand on its console to cut it.`}</p>
+      ${relayReady ? `<ul class="gear-list"><li><button type="button" data-gadget="relay" autofocus>
+        <span><strong>Cut Relay ${stage + 1}</strong><small>Costs one turn. ${detail} ${warning}</small></span></button></li></ul>` : ''}`;
+  }
   const mirrorControls = (room.mirrors ?? []).flatMap((mirror, index) => {
     const turned = takeTurn(room, state, { type: 'mirror', index }).state;
     if (turned === state) return [];
@@ -162,7 +173,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
   if (run.state.status === 'captured') {
     const cause = run.state.reason === 'collision' ? 'You ended a turn on a guard’s tile.'
       : run.state.reason === 'time' ? 'The contract ran out of turns.'
-      : limit === 2 ? 'A detection ended the attempt.' : 'The alarm reached eight.';
+      : limit === 2 ? 'A detection ended the attempt.' : `The alarm reached ${limit}.`;
     return `<p class="eyebrow">${label}</p><h2 id="dialog-title">Expedition lost</h2>
       <p>${cause} You lost ${number.format(haul)} in unsecured loot. The collection in your hideout is safe.</p>
       <div class="dialog-actions"><button class="action primary" id="end-expedition" type="button" autofocus>Return to Hideout</button></div>`;

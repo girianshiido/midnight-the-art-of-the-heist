@@ -1,4 +1,4 @@
-import { SIZE, collected, hasTarget, mirrorSlash, securityFacing, shutterOpen, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
+import { SIZE, collected, hasTarget, mirrorSlash, securityDevices, securityFacing, shutterOpen, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
 import type { Operative } from '../core/expedition';
 
 export type BoardFrame = {
@@ -500,7 +500,8 @@ export class Board {
 
     if (room.mirrors?.length) palaceMirrors(ctx, room, frame.state);
 
-    for (const device of room.security ?? []) {
+    const stage = frame.state.coreStage ?? 0;
+    for (const device of securityDevices(room, stage)) {
       const [x, y] = center(device.tile);
       const facing = frame.blackout ? null : securityFacing(device, frame.state.turn + 1);
       const edge = facing ? device.kind === 'camera' ? '#e5b7ff' : '#9debff' : '#809999';
@@ -517,11 +518,38 @@ export class Board {
       poly(ctx, [x - 15, y + 24, x + 15, y + 24, x + 11, y + 38, x - 11, y + 38], '#21404a', edge);
       for (const dx of [-7, 0, 7]) diamond(ctx, x + dx, y + 31, 2.3, edge);
     }
+    room.core?.terminals.forEach((tile, index) => {
+      const [x, y] = center(tile);
+      const ready = index === stage;
+      const edge = ready ? '#8fe8ff' : '#718993';
+      if (ready) glow(ctx, x, y + 24, 43, '#55cae47c');
+      ctx.lineWidth = ready ? 2.5 : 1.5;
+      poly(ctx, [x - 26, y + 21, x - 18, y + 10, x + 18, y + 10, x + 26, y + 21, x + 21, y + 41, x - 21, y + 41], '#102533', edge);
+      ctx.font = 'bold 19px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = edge;
+      ctx.fillText(index < stage ? '✓' : String(index + 1), x, y + 32);
+    });
     for (const tile of room.walls) wall(ctx, ...center(tile));
     door(ctx, ...center(room.exit), hasTarget(room, frame.state));
     const bag = collected(room, frame.state);
     for (const item of room.treasures) {
-      if (!bag.includes(item)) jewel(ctx, ...center(item.tile), item.kind, Boolean(item.target || room.allLoot));
+      if (!bag.includes(item)) {
+        const [x, y] = center(item.tile);
+        const sealed = room.core && stage < 2;
+        if (sealed) ctx.globalAlpha = .45;
+        jewel(ctx, x, y, item.kind, Boolean(item.target || room.allLoot));
+        if (sealed) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = '#9eeaff';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(x, y, 35, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
       else if (ratio < 1 && !collected(room, previous.state).includes(item)) {
         const [x, y] = center(item.tile);
         ctx.globalAlpha = 1 - ratio;

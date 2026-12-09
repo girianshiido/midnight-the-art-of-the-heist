@@ -3,7 +3,7 @@ import { palace } from './palace.ts';
 import { rooms } from './rooms.ts';
 import type { Gadget, Room } from '../core/engine.ts';
 
-export const TRIAL_SITES = ['quick-change', 'silent-library', 'prism-lock', 'crossed-watches', 'double-reflection'] as const;
+export const TRIAL_SITES = ['quick-change', 'silent-library', 'prism-lock', 'crossed-watches', 'double-reflection', 'argus-core'] as const;
 export type TrialSite = typeof TRIAL_SITES[number];
 
 type Trial = { location: string; room: Room; gadget?: Gadget };
@@ -36,6 +36,27 @@ export const TRIALS: Record<TrialSite, Trial> = {
     room: { ...palace[2], id: 'double-reflection', name: 'Double Reflection', allLoot: true, alarmLimit: 2,
       extraPatrols: [[{ tile: 5, facing: 'north' }, { tile: 10, facing: 'east' }, { tile: 5, facing: 'south' }]],
       briefing: 'Two patrols cross the mirrored ballroom. Redirect the laser and secure both relics. One Smoke Veil is available.' },
+  },
+  'argus-core': {
+    location: 'Helix Bank',
+    room: {
+      id: 'argus-core', name: 'ARGUS Core', wing: 'Security vault', par: 20, turnLimit: 28, alarmLimit: 6,
+      briefing: 'Cut the first relay to expose the second. Shut down ARGUS, take its core, and reach the exit.',
+      start: 20, exit: 24, walls: [6, 11, 18],
+      patrol: [
+        { tile: 7, facing: 'south' }, { tile: 8, facing: 'east' }, { tile: 13, facing: 'south' },
+        { tile: 12, facing: 'west' }, { tile: 7, facing: 'north' },
+      ],
+      security: [{ kind: 'laser', tile: 17, facing: 'west', range: 2, pulse: [true, false, false] },
+        { kind: 'camera', tile: 1, range: 3, scan: ['east', null, 'west', 'east'] }],
+      core: {
+        terminals: [16, 14],
+        lockdown: [{ kind: 'laser', tile: 4, facing: 'south', range: 4, pulse: [true, true, false, false] },
+          { kind: 'laser', tile: 22, facing: 'north', range: 4, pulse: [false, true, false] },
+          { kind: 'camera', tile: 9, range: 3, scan: ['south', 'west', 'south', null] }],
+      },
+      treasures: [{ tile: 2, kind: 'idol', name: 'The ARGUS Core', target: true, value: 4200 }],
+    },
   },
 };
 

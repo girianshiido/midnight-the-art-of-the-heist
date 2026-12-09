@@ -21,8 +21,8 @@ export function cleanRoute(entry, all = true, initial = startRoom(entry), maxAla
         continue;
       }
       const kit = result.kit;
-      const signature = [result.player, turnPhase(entry, result.turn), result.carried, result.alarm,
-        Number(Boolean(result.relayOff)), result.mirrorsTurned ?? 0,
+      const signature = [result.player, turnPhase(entry, result.turn, result.coreStage), result.carried, result.alarm,
+        Number(Boolean(result.relayOff)), result.mirrorsTurned ?? 0, result.coreStage ?? 0,
         ...(kit ? [kit.smoke, kit.jam ?? 0, kit.softstep ?? 0, kit.delay, Number(kit.turned),
           ...GADGETS.map(gadget => kit.charges[gadget] ?? 0)] : [])].join(':');
       if (visited.has(signature)) continue;

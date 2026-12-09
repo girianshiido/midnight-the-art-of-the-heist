@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 — ARGUS Core
+
+- The first security boss is on the Contract Board. Cut two relays in order, adapt to the lockdown, and escape with the core in 28 turns. The phase and current turn survive a reload.
+- After Hours and Under Glass have new arrangements. Lights Out is a short defeat cue that pauses the heist music until it ends.
+
 ## 0.15.0 — Training Heist
 
 - Play a short practice heist from the title screen or field guide. Learn to read the guard’s next position, wait out a sightline, lift the target, and escape.

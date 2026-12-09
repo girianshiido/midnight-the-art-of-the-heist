@@ -1,7 +1,7 @@
 import './ui/style.css';
 import { version } from '../package.json';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, shutterOpen, startRoom, takeTurn, tileName, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, relayTile, securityDevices, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
@@ -152,6 +152,7 @@ function setRoom(index: number, resume = false) {
 }
 
 function floorPrompt(site?: Site): string {
+  if (site === 'argus-core') return 'Reach Relay 1. Its console is available in Gear.';
   if (site === 'quick-change') return 'All three relics. One Blink. Eighteen turns.';
   if (site === 'silent-library') return 'Save Softstep for the passage to the cache.';
   if (site === 'crossed-watches') return 'The Decoy turns only the copper guard.';
@@ -217,7 +218,9 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   const veiled = (state.kit?.smoke ?? 0) > 1;
   const blackout = Boolean(state.relayOff || (state.kit?.jam ?? 0) > 1);
   const danger = veiled ? [] : next.flatMap(guard => sight(room, guard, state.turn + 1, state.mirrorsTurned));
-  const beams = electronicSight(room, state.turn + 1, blackout, state.mirrorsTurned);
+  const stage = state.coreStage ?? 0;
+  const devices = securityDevices(room, stage);
+  const beams = electronicSight(room, state.turn + 1, blackout, state.mirrorsTurned, stage);
   if (veiled) beams.camera = [];
   const scene = room.mirrors?.length ? 'palace' : room.casino ? 'casino' : room.manor ? 'manor' : room.security?.length ? 'helix' : 'museum';
   const limit = room.alarmLimit ?? ALARM_LIMIT;
@@ -236,26 +239,26 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   element('tiles').setAttribute('aria-label', `${element('site-label').textContent} map. Use the arrow keys to move.`);
   element('mirror-legend').hidden = !room.mirrors?.length;
   element('shutter-legend').hidden = !room.shutters?.length;
-  element('camera-legend').hidden = !room.security?.some(device => device.kind === 'camera');
-  element('laser-legend').hidden = !room.security?.some(device => device.kind === 'laser');
+  element('camera-legend').hidden = !devices.some(device => device.kind === 'camera');
+  element('laser-legend').hidden = !devices.some(device => device.kind === 'laser');
   element('shadow-legend').hidden = !room.shadows?.length;
   element('creak-legend').hidden = !room.creaks?.length;
   element('passage-legend').hidden = !room.passage;
   element('room-title').textContent = room.name;
   element('room-number').textContent = run ? isDaily(run.site) ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
-  if (room.turnLimit !== undefined) element('room-number').textContent = `Contract · ${Math.max(0, room.turnLimit - state.turn)} turns left`;
+  if (room.turnLimit !== undefined) element('room-number').textContent = `${room.core ? 'Boss' : 'Contract'} · ${Math.max(0, room.turnLimit - state.turn)} turns left`;
   element('room-number').classList.toggle('deadline', room.turnLimit !== undefined && room.turnLimit - state.turn <= 4);
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
   element('briefing').textContent = run && !isTrial(run.site) && !room.manor && !room.casino && !room.mirrors?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
-  element('wing').textContent = room.wing;
+  element('wing').textContent = room.core ? ['Sweep', 'Lockdown', 'Core offline'][stage] : room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}${run?.tourTurns ? ` · ${run.tourTurns + state.turn} total` : ''}`;
   element('par').textContent = String(room.par);
   element('objective-label').textContent = room.allLoot ? 'Required loot' : 'Prime target';
   element('target').textContent = room.allLoot ? `All relics (${bag.length}/${room.treasures.length})` : target.name;
-  element('target-state').textContent = ready ? 'Exit open' : 'Exit locked';
+  element('target-state').textContent = ready ? 'Exit open' : room.core && stage < 2 ? `Relays ${stage}/2` : 'Exit locked';
   element('target-state').classList.toggle('is-open', ready);
   alarm.setAttribute('aria-valuenow', String(state.alarm));
   alarm.setAttribute('aria-valuemax', String(limit));
@@ -284,7 +287,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
     if (room.walls.includes(tile)) labels.push('stone pillar');
     if (state.player === tile) labels.push('your position');
     if (room.exit === tile) labels.push(ready ? 'exit open' : 'exit locked');
-    if (treasure) labels.push(treasure.name, room.allLoot ? 'required relic' : treasure.target ? 'prime target' : 'bonus treasure');
+    if (treasure) labels.push(treasure.name, room.core && stage < 2 ? 'sealed' : room.allLoot ? 'required relic' : treasure.target ? 'prime target' : 'bonus treasure');
     for (const [index, guard] of guards.entries()) {
       const label = guards.length === 1 ? 'guard' : index === 0 ? 'copper guard' : 'silver guard';
       if (guard.tile === tile) labels.push(`${label} facing ${guard.facing}`);
@@ -306,7 +309,10 @@ function update(animate: boolean, signal: string, usingPassage = false) {
       }
     }
     if (room.relay === tile) labels.push(state.relayOff ? 'relay disabled' : 'security relay');
-    for (const device of room.security ?? []) {
+    room.core?.terminals.forEach((terminal, index) => {
+      if (terminal === tile) labels.push(`relay ${index + 1} ${index < stage ? 'cut' : index === stage ? 'ready' : 'locked'}`);
+    });
+    for (const device of devices) {
       if (device.tile === tile) labels.push(device.kind === 'camera' ? 'camera mount' : 'laser emitter');
     }
     const move = moves.includes(tile);
@@ -339,7 +345,8 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (events.some(event => event.type === 'seen')) return 'Spotted. Alarm increased by two.';
   if (events.some(event => event.type === 'creak')) return 'Creaking boards. Alarm increased by two.';
   if (events.some(event => event.type === 'opened')) return room.allLoot ? 'All relics recovered. The exit is open.' : 'Prime target taken. The exit is open.';
-  if (events.some(event => event.type === 'locked')) return room.allLoot ? 'The exit opens once every relic is in your bag.' : 'The exit opens once you have the prime target.';
+  if (events.some(event => event.type === 'locked')) return room.core && state.coreStage !== 2 ? 'Cut both relays and take the core before leaving.'
+    : room.allLoot ? 'The exit opens once every relic is in your bag.' : 'The exit opens once you have the prime target.';
   const loot = events.find(event => event.type === 'loot');
   if (loot) return `${loot.treasure.name} collected.`;
   if (action.type === 'mirror') return 'Mirror turned. Check the new sightlines.';
@@ -351,8 +358,9 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (action.type === 'decoy') return room.extraPatrols?.length
     ? 'The copper guard turned. The silver guard kept moving.' : 'The guard held position and turned around.';
   if (action.type === 'jam') return 'Electronics blacked out through your next action.';
-  if (action.type === 'relay') return 'Relay cut. Cameras and lasers are offline on this floor.';
-  if (state.player === room.relay && !state.relayOff) return 'Relay within reach. Open Gear to cut the circuit.';
+  if (action.type === 'relay') return room.core && state.coreStage === 1 ? 'Lockdown. Read the new beams and reach Relay 2.'
+    : 'Relay cut. Cameras and lasers are offline on this floor.';
+  if (state.player === relayTile(room, state)) return 'Relay within reach. Open Gear to cut the circuit.';
   if ((state.kit?.smoke ?? 0) > 0) return 'Smoke covered that action. The veil has lifted.';
   if (action.type === 'blink') return 'Blink landed. Read the next patrol step.';
   if (room.mirrors?.some((_, index) => destination(room, state, { type: 'mirror', index }) !== undefined)) {

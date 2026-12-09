@@ -22,7 +22,7 @@ The installed app’s **Update** button checks for a newer build and turns gold 
 
 ## Sound
 
-The field guide has separate **Music volume** and **Sound effects volume** controls. **After Hours** plays on the title screen, and **Under Glass** plays during a heist. Both are rendered with FluidSynth and MuseScore General HQ, with Ogg and AAC versions for browser playback. Regenerate them with `python3 scripts/render-score.py /path/to/your/soundfont.sf2` using FluidSynth and FFmpeg.
+The field guide has separate **Music volume** and **Sound effects volume** controls. **After Hours** plays on the title screen, **Under Glass** plays during a heist, and **Lights Out** briefly takes over on defeat. All three are rendered with FluidSynth and MuseScore General HQ, with Ogg and AAC versions for browser playback. Regenerate them with `python3 scripts/render-score.py /path/to/your/soundfont.sf2` using FluidSynth and FFmpeg.
 
 ## Expeditions
 
@@ -80,6 +80,7 @@ Find fixed, single-room trials in the Hideout. Bring every relic to the exit.
 
 - **Crossed Watches** pairs two independent patrols in the Crown Chamber. Take all three relics with zero alarm. Your single Decoy changes the copper patrol alone.
 - **Double Reflection** adds a second guard to the ballroom. Time your Smoke Veil and turn the mirror to clear the laser without raising the alarm.
+- **ARGUS Core** is the Helix Bank security boss. Reach each numbered relay in order and cut it from **Gear**. The first puts the vault into lockdown with a new camera and laser pattern. The second shuts down the electronics and unseals the core. The guard keeps moving. Extract within 28 turns to secure the core.
 
 The first extraction from each contract banks the haul. Replays improve the board record by lowering alarm first, then reducing the number of turns.
 

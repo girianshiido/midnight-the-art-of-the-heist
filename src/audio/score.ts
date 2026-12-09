@@ -6,11 +6,22 @@ let effectsGain: GainNode | undefined;
 let musicGain: GainNode | undefined;
 type Scene = 'title' | 'heist';
 let currentTrack: Scene | undefined;
+let musicEnabled = false;
+let playingDefeat = false;
 const tracks = {
   title: { ogg: './audio/after-hours.ogg', aac: './audio/after-hours.m4a' },
   heist: { ogg: './audio/under-glass.ogg', aac: './audio/under-glass.m4a' },
 };
 const music = document.getElementById('background-music') as HTMLAudioElement;
+const defeat = document.getElementById('defeat-music') as HTMLAudioElement;
+const codec = music.canPlayType('audio/mp4; codecs="mp4a.40.2"') ? 'aac' : 'ogg';
+
+function finishDefeat() {
+  playingDefeat = false;
+  if (musicEnabled && !document.hidden) void music.play().catch(() => undefined);
+}
+
+defeat.addEventListener('ended', finishDefeat);
 
 function note(midi: number, when: number, duration: number, volume: number, shape: OscillatorType) {
   if (!context || !effectsGain) return;
@@ -28,6 +39,7 @@ function note(midi: number, when: number, duration: number, volume: number, shap
 
 export function syncAudio(settings: Settings, scene: Scene) {
   const on = settings.sound && !document.hidden;
+  musicEnabled = on && settings.music && settings.musicVolume > 0;
   if (on && !context) {
     try {
       context = new AudioContext();
@@ -36,27 +48,41 @@ export function syncAudio(settings: Settings, scene: Scene) {
       effectsGain.connect(context.destination);
       musicGain.connect(context.destination);
       context.createMediaElementSource(music).connect(musicGain);
+      context.createMediaElementSource(defeat).connect(musicGain);
     } catch { return; }
   }
   if (!context || !effectsGain || !musicGain) return;
   effectsGain.gain.setTargetAtTime(on ? .7 * settings.effectsVolume / 100 : 0, context.currentTime, .02);
   musicGain.gain.setTargetAtTime(on ? .55 * settings.musicVolume / 100 : 0, context.currentTime, .02);
   if (on) void context.resume().catch(() => undefined);
-  if (!on || !settings.music || !settings.musicVolume) {
+  if (!musicEnabled || scene !== 'heist') {
+    defeat.pause();
+    playingDefeat = false;
+  }
+  if (!musicEnabled) {
     music.pause();
     return;
   }
   if (scene !== currentTrack) {
-    music.src = tracks[scene][music.canPlayType('audio/mp4; codecs="mp4a.40.2"') ? 'aac' : 'ogg'];
+    music.src = tracks[scene][codec];
     currentTrack = scene;
   }
-  if (music.paused) void music.play().catch(() => undefined);
+  if (music.paused && !playingDefeat) void music.play().catch(() => undefined);
 }
 
 export function playTurn(events: readonly TurnEvent[], enabled: boolean, moved: boolean) {
   if (!enabled || !context || context.state !== 'running') return;
+  const captured = events.some(event => event.type === 'captured');
+  if (captured && musicEnabled) {
+    if (!defeat.getAttribute('src')) defeat.src = codec === 'aac' ? './audio/lights-out.m4a' : './audio/lights-out.ogg';
+    defeat.currentTime = 0;
+    playingDefeat = true;
+    music.pause();
+    void defeat.play().catch(finishDefeat);
+    return;
+  }
   const now = context.currentTime;
-  const tones = events.some(event => event.type === 'captured') ? [55, 50, 40]
+  const tones = captured ? [57, 53, 50]
     : events.some(event => event.type === 'escaped') ? [69, 72, 76, 83]
     : events.some(event => event.type === 'laser') ? [83, 83, 71]
     : events.some(event => event.type === 'camera') ? [77, 65]

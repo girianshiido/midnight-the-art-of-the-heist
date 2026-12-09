@@ -91,3 +91,9 @@ The first successful extraction credits the collection and bank. Replays compare
 Rooms can have more than one scripted patrol. The next-turn overlay combines their sightlines, and contact is checked against every guard’s final tile. Overlap still adds two alarm total. The Decoy delays and turns the copper guard while the silver guard follows the regular turn count. The planner uses each patrol’s phase. Crossed Watches requires all three Crown Chamber relics, and Double Reflection combines Smoke Veil with the reflected exit laser.
 
 The service worker waits for the player to choose Update game in the field guide. The client saves the current turn before requesting activation. Only the requesting tab reloads, and older asset files remain cached for tabs still running the previous version.
+
+## ARGUS Core
+
+The Helix Bank boss is a fixed Contract Board room with a 28-turn limit and six points of alarm. Cutting Relay 1 spends a turn and immediately switches the electronic forecast to the lockdown pattern. Relay 2 works only after Relay 1. Cutting it switches off all electronics and makes the core collectible. The guard follows the same patrol throughout. Gear shows the expected alarm consequence before a relay is cut.
+
+The save preserves the current phase along with the turn and carried loot. A clean route takes 22 turns. The first extraction adds the core to the Helix Bank collection and pays the haul. Replays improve the contract record.

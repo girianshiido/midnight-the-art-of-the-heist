@@ -13,7 +13,7 @@ for (const path of backdrops) {
   const picture = await readFile('dist/assets/' + path);
   css = css.replaceAll(path, `data:image/webp;base64,${picture.toString('base64')}`);
 }
-for (const file of ['after-hours', 'under-glass']) {
+for (const file of ['after-hours', 'under-glass', 'lights-out']) {
   for (const [extension, mime] of [['ogg', 'audio/ogg'], ['m4a', 'audio/mp4']]) {
     const path = `./audio/${file}.${extension}`;
     const audio = await readFile('dist/' + path);

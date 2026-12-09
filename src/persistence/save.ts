@@ -40,6 +40,8 @@ function validState(state: GameState | undefined, room: Room, expedition = false
   if (state.status === 'escaped' && (state.reason !== null || state.alarm === limit || state.player !== room.exit || !hasTarget(room, state))) return false;
   if (!['playing', 'escaped', 'captured'].includes(state.status)) return false;
   if (state.relayOff !== undefined && (state.relayOff !== true || room.relay === undefined)) return false;
+  if (state.coreStage !== undefined && (!room.core || !integer(state.coreStage, 1, Math.min(2, state.turn)))) return false;
+  if (room.core && state.carried && state.coreStage !== 2) return false;
   if (state.mirrorsTurned !== undefined && (!room.mirrors?.length
     || !integer(state.mirrorsTurned, 0, 2 ** room.mirrors.length - 1))) return false;
   if (!expedition) return !state.kit;

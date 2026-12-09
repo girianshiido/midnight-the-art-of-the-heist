@@ -1,4 +1,4 @@
-"""Render the two MIDNIGHT loops with FluidSynth and the supplied General MIDI bank."""
+"""Render the MIDNIGHT soundtrack with FluidSynth and the supplied General MIDI bank."""
 
 import argparse
 from pathlib import Path
@@ -9,34 +9,24 @@ from tempfile import TemporaryDirectory
 PPQ = 480
 ROOT = Path(__file__).resolve().parents[1]
 
-# D minor, with a chromatic turnaround. Each voicing avoids the bass register.
-HARMONY = [
-    (38, (53, 57, 60, 64)), (34, (53, 57, 60, 62)),
-    (31, (53, 57, 58, 62)), (33, (55, 58, 61, 64)),
-    (38, (53, 57, 60, 64)), (36, (52, 55, 59, 62)),
-    (35, (53, 57, 62, 65)), (33, (55, 58, 61, 64)),
-    (34, (53, 57, 60, 62)), (36, (55, 58, 62, 65)),
-    (29, (52, 55, 57, 60)), (33, (55, 58, 61, 64)),
-    (38, (53, 57, 60, 64)), (31, (53, 57, 58, 62)),
-    (34, (53, 57, 60, 62)), (33, (55, 58, 61, 64)),
+# Bass, piano voicing, and melody for each bar. The pitched parts share one triad.
+DM = 38, (53, 57, 62)
+BB = 34, (53, 58, 62)
+F = 41, (53, 57, 60)
+GM = 43, (55, 58, 62)
+AM = 45, (52, 57, 60)
+TITLE = [
+    (DM, (69, 77, 74)), (BB, (74, 77, 70)), (F, (69, 72, 77)), (AM, (76, 72)),
+    (DM, (74, 69, 65)), (GM, (67, 70, 74)), (BB, (77, 74, 70)), (AM, (72, 69)),
+    (F, (72, 77, 81)), (BB, (77, 74, 70)), (GM, (74, 79, 82)), (AM, (81, 76, 72)),
+    (DM, (69, 77, 74)), (BB, (74, 77, 70)), (GM, (67, 70, 74)), (AM, (72, 69)),
 ]
-MELODY = {
-    0: [(0.5, 69, 1.25), (2, 72, .6), (3, 74, .75)],
-    1: [(0, 76, 1.6), (2.5, 74, .65)],
-    2: [(1, 69, .75), (2, 67, 1.65)],
-    3: [(1.5, 70, .7), (2.5, 73, .9)],
-    4: [(0, 74, 1.7), (2, 69, .75), (3, 65, .6)],
-    5: [(.75, 67, .7), (1.75, 71, 1.5)],
-    6: [(0, 69, 1.8), (2.5, 65, .8)],
-    7: [(.5, 64, 1.2), (2, 61, 1.6)],
-    9: [(1.5, 70, .7), (2.5, 72, 1.3)],
-    10: [(0, 69, 2.4), (3, 67, .7)],
-    11: [(2, 65, .75), (3, 64, .65)],
-    12: [(.5, 69, 1.25), (2, 72, .6), (3, 74, .75)],
-    13: [(0, 77, 1.7), (2.5, 74, 1)],
-    14: [(1, 72, .75), (2, 69, 1.6)],
-    15: [(0, 70, 1.25), (1.5, 69, 1.5), (3.25, 73, .5)],
-}
+HEIST = [
+    (DM, (62, 69)), (DM, (65,)), (BB, (65, 70)), (AM, (64, 69)),
+    (DM, (69, 74)), (F, (72, 69)), (GM, (70,)), (AM, (69, 64)),
+    (BB, (70, 77)), (F, (72, 69)), (DM, (65, 62)), (AM, (69,)),
+    (GM, (67, 74)), (BB, (65, 70)), (DM, (62, 65)), (AM, (69, 64)),
+]
 
 
 def variable_length(value):
@@ -47,12 +37,13 @@ def variable_length(value):
     return bytes(reversed(encoded))
 
 
-def write_score(path, title):
-    tempo = round(60_000_000 / (72 if title else 92))
+def write_score(path, name):
+    title = name == "after-hours"
+    defeat = name == "lights-out"
+    tempo = round(60_000_000 / (78 if defeat else 74 if title else 94))
     events = [(0, 0, b"\xff\x51\x03" + tempo.to_bytes(3, "big"))]
-    parts = [(0, 0, 91, 56), (1, 32, 96, 63), (2, 11, 72, 77)]
-    parts.append((3, 66 if title else 25, 76, 70))
-    if not title:
+    parts = [(0, 0, 91, 56), (1, 32, 91, 63), (2, 11, 64, 77), (3, 71 if title else 24, 76, 70)]
+    if not title and not defeat:
         parts.append((9, 0, 54, 65))
     for channel, program, volume, pan in parts:
         events.extend((0, 1, bytes([code | channel, *values])) for code, values in [
@@ -63,39 +54,43 @@ def write_score(path, title):
         events.append((round(beat * PPQ), 2, bytes([0x90 | channel, pitch, velocity])))
         events.append((round((beat + duration) * PPQ), 0, bytes([0x80 | channel, pitch, 0])))
 
-    for cycle in range(2):
-        for bar, (root, chord) in enumerate(HARMONY):
-            beat = (cycle * len(HARMONY) + bar) * 4
+    score = TITLE if title else HEIST
+    cycles = 1 if defeat else 2
+    beats = 3 if defeat else len(score) * 4
+    if defeat:
+        note(1, 38, 0, 1.45, 59)
+        for index, pitch in enumerate((69, 65, 62)):
+            note(0, pitch, index * .42, .62, 68 - index * 6)
+        note(2, 50, .72, .95, 44)
+
+    for cycle in range(0 if defeat else cycles):
+        for bar, ((root, chord), melody) in enumerate(score):
+            beat = cycle * beats + bar * 4
+            chord_notes = {pitch % 12 for pitch in (*chord, root)}
+            assert all(pitch % 12 in chord_notes for pitch in melody), (name, bar, melody)
             for index, pitch in enumerate(chord):
-                offset = index * .035 + (.15 if title else .6)
-                note(0, pitch, beat + offset, 2.4 if title else .72, 53 + index * 3)
+                offset = index * .055 + (.12 if title else .53)
+                note(0, pitch, beat + offset, 2.2 if title else .57, 53 + index * 3)
                 if not title:
-                    note(0, pitch, beat + 2.63 + index * .02, .75, 44 + index * 2)
-            for offset, pitch, length, velocity in (
-                (0, root, 1.25 if title else .48, 69),
-                (2, root + 7, .85 if title else .36, 57),
-                (3.5, HARMONY[(bar + 1) % len(HARMONY)][0] - 1, .32, 48),
-            ):
-                note(1, pitch, beat + offset, length, velocity)
+                    note(0, pitch, beat + 2.62 + index * .02, .63, 42 + index * 2)
+            note(1, root, beat, 1.36 if title else .63, 67)
+            note(1, root + 7, beat + (2 if title else 1.58), .62 if title else .31, 55)
             if not title:
-                note(1, root + 12, beat + 1.5, .31, 51)
-                for offset, pitch, velocity in ((0, 36, 50), (1, 37, 46), (2.5, 42, 34), (3, 37, 49), (3.67, 42, 31)):
+                note(1, root + 12, beat + 3, .46, 51)
+                for offset, pitch, velocity in ((0, 36, 49), (1, 37, 43), (2.5, 42, 29), (3, 37, 45)):
                     note(9, pitch, beat + offset, .09, velocity)
-            for index, (offset, pitch, length) in enumerate(MELODY.get(bar, ())):
-                if title or bar % 4 != 2:
-                    note(3, pitch - (0 if title else 12), beat + offset, length * .92, 63 + (index % 2) * 6)
-                if index == 0:
-                    note(2, pitch + 12, beat + offset + .03, min(length * .72, .85), 47)
-            if bar in (3, 7, 11, 15):
-                note(2, 76, beat + 2.75, .75, 48)
+            slots = ((.48, .82), (1.58, .54), (2.56, .76)) if title else ((1, .4), (2.17, .56))
+            for index, (pitch, (offset, length)) in enumerate(zip(melody, slots)):
+                note(3, pitch, beat + offset, length, 61 + index * 3)
+            if bar % (2 if title else 4) == 1:
+                note(2, melody[-1] + 12, beat + 3, .43, 42)
 
     track = bytearray()
     previous = 0
     for tick, _, message in sorted(events):
         track.extend(variable_length(tick - previous) + message)
         previous = tick
-    beats = len(HARMONY) * 4
-    track.extend(variable_length(2 * beats * PPQ - previous) + b"\xff\x2f\x00")
+    track.extend(variable_length(cycles * beats * PPQ - previous) + b"\xff\x2f\x00")
     path.write_bytes(b"MThd" + struct.pack(">IHHH", 6, 0, 1, PPQ) + b"MTrk" + struct.pack(">I", len(track)) + track)
     return beats * tempo / 1_000_000
 
@@ -105,17 +100,18 @@ def render(soundfont):
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
-        for name in ("after-hours", "under-glass"):
+        for name in ("after-hours", "under-glass", "lights-out"):
             midi = directory / f"{name}.mid"
             wav = directory / f"{name}.wav"
-            duration = write_score(midi, title=name == "after-hours")
+            duration = write_score(midi, name)
             subprocess.run(
                 ["fluidsynth", "-ni", "-q", "-r", "44100", "-g", ".8", "-F", str(wav), str(soundfont), str(midi)],
                 check=True,
             )
             # Use the second cycle so the opening already contains the preceding release tails.
-            audio = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(duration),
-                     "-i", str(wav), "-t", str(duration), "-af", "loudnorm=I=-19:TP=-2:LRA=9", "-ar", "44100"]
+            audio = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss",
+                     str(0 if name == "lights-out" else duration), "-i", str(wav), "-t", str(duration),
+                     "-af", "loudnorm=I=-19:TP=-2:LRA=9", "-ar", "44100"]
             subprocess.run(audio + ["-c:a", "libvorbis", "-q:a", "4", str(out / f"{name}.ogg")], check=True)
             subprocess.run(audio + ["-c:a", "aac", "-b:a", "112k", "-movflags", "+faststart", str(out / f"{name}.m4a")], check=True)
 

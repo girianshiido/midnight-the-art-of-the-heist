@@ -11,7 +11,7 @@ import {
 
 export const FLOOR_COUNT = 3;
 export const MAX_CHARGES = 1;
-export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace].flatMap(room => room.treasures);
+export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, TRIALS['argus-core'].room].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
 export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift', ...TRIAL_SITES] as const;
@@ -133,6 +133,7 @@ export function siteName(site?: Site): string {
 
 export function floorLabel(run: Expedition): string {
   if (isDaily(run.site)) return `Daily Heist · ${run.day}`;
+  if (run.site === 'argus-core') return 'Security boss';
   if (run.site === 'contract' || run.site === 'last-call' || isTrial(run.site)) return 'Contract';
   if (endlessSite(run.site)) return `Floor ${run.floor + 1}`;
   return `Floor ${run.floor + 1} of ${floorsFor(run.site)}`;
@@ -233,7 +234,8 @@ export function cleanEscapeExists(room: Room): boolean {
         if (after.carried === full) return true;
         continue;
       }
-      const key = [after.player, turnPhase(room, after.turn), after.carried, Number(Boolean(after.relayOff)), after.mirrorsTurned ?? 0].join(':');
+      const key = [after.player, turnPhase(room, after.turn, after.coreStage), after.carried,
+        Number(Boolean(after.relayOff)), after.mirrorsTurned ?? 0, after.coreStage ?? 0].join(':');
       if (visited.has(key)) continue;
       visited.add(key);
       queue.push(after);
