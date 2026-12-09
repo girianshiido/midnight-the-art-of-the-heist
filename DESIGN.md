@@ -40,7 +40,9 @@ Clean Circuit is a fixed single-floor contract. Both relics are required, one de
 
 The UTC day keys a deterministic floor through the seeded generator. The daily solver checks the floor with sealed relays and the player must extract every relic without raising the alarm. The best successful turn count is stored by UTC date. The first extraction pays the haul, and further attempts compete for turns. A saved attempt stays on its original date.
 
-Night Shift alternates museum and Helix floors with escalating templates, including ARGUS circuits. The reserve of gear and the alarm carry across floors. The engine requires a clean route on every generated floor, so saving gadgets is possible. Unsecured loot is summarized by relic name and value rather than regenerating every earlier floor. The extracted depth is the primary record and haul breaks ties. The Hideout puts one secured relic on display. Records and displays are local to the same browser save.
+Night Shift follows a repeating five-site itinerary. The second circuit uses intermediate rooms. From the third circuit, the palace ballroom requires both relics. Each floor has a clean full-loot route without gadgets. Alarm and charges carry between floors. On every fifth cleared floor, continuing can restore one charge for the selected operative or reduce the alarm by two. With no service selected, descent carries the current resources. Choosing a service preserves the full unsecured haul.
+
+Unsecured loot is summarized by relic name and value. Extracted depth sets the primary record and haul breaks ties. The original two-site itinerary is preserved for existing runs and its record is archived separately.
 
 
 ## Blackwood Manor
@@ -65,7 +67,7 @@ A shutter guards an edge between adjacent tiles. Movement and sight both use the
 
 The Velvet Foyer teaches alternating crossings. The Roulette Salon places both prizes across the divide and the exit on the entrance side. The House Vault adds a rotating camera and longer guard sight. Each authored guard patrol stays on its side of the shutters. Seeded generation transforms the edges with the room, varies their opening phases, and reserves both endpoints from added walls. Its solver checks the gate cycle alongside patrol and security phases.
 
-Last Call unlocks when the Night Dividend is secured. It uses a fixed vault layout, a distinct shutter cycle, a sealed kit, and a one-detection limit. Both relics are required. The fastest successful run is saved locally. Existing Grand Tour, Daily Heist, and Night Shift layouts remain available with their original routes.
+Last Call unlocks when the Night Dividend is secured. It uses a fixed vault layout, a distinct shutter cycle, a sealed kit, and a one-detection limit. Both relics are required. The fastest successful run is saved locally. Grand Tour and Daily Heist keep their established layouts.
 
 
 ## Palace of Masks

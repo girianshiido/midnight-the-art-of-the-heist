@@ -1,5 +1,5 @@
-import { ALARM_LIMIT, GADGETS, mirrorSlash, nextGuard, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, TOUR_ROUTE, floorLabel, lastCallUnlocked, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
+import { ALARM_LIMIT, mirrorSlash, nextGuard, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
+import { MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, floorLabel, lastCallUnlocked, operativeLoadout, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
 import { manor } from '../content/manor';
@@ -106,11 +106,6 @@ export function collectionPanel(profile: Profile): string {
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button" autofocus>Back to Hideout</button></div>`;
 }
 
-function loadout(run: Expedition): readonly Gadget[] {
-  const specialty = run.operative === 'moth' ? 'softstep' : run.operative === 'switch' ? 'jam' : 'decoy';
-  return GADGETS.filter(gadget => gadget === 'smoke' || gadget === 'blink' || gadget === specialty);
-}
-
 export function gearPanel(room: Room, run: Expedition): string {
   const { state } = run;
   const decoyStep = nextGuard(room, state, 'decoy');
@@ -127,17 +122,18 @@ export function gearPanel(room: Room, run: Expedition): string {
   }).join('');
   if (sealedKit(run.site)) return `<p class="eyebrow">${siteName(run.site)}</p><h2 id="dialog-title">Gear</h2><p>Your kit is sealed. Read the next security cycle and use the wait action to time each crossing.</p>`;
   return `<p class="eyebrow">Expedition kit</p><h2 id="dialog-title">Gear</h2>
-    <p>Each gadget has one charge per expedition.${room.casino ? ' Shutters cycle on every turn. Blink also needs an open crossing.' : room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
+    <p>${run.site === 'night-shift' ? 'Each gadget holds one charge.' : 'Each gadget has one charge per expedition.'}${room.casino ? ' Shutters cycle on every turn. Blink also needs an open crossing.' : room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
     ${state.kit?.softstep ? `<p class="hideout-notice">Softstep active for ${state.kit.softstep === 1 ? 'one more move' : 'two moves'}.</p>` : ''}
     <ul class="gear-list">${passageReady ? '<li><button type="button" data-gadget="passage" autofocus><span><strong>Use secret passage</strong><small>Cross to the other end in one turn. The guard keeps patrolling.</small></span></button></li>' : ''}
     ${mirrorControls}
     ${relayReady ? '<li><button type="button" data-gadget="relay"><span><strong>Cut the relay</strong><small>Spend a turn to silence cameras and lasers for the rest of this floor.</small></span></button></li>' : ''}
-    ${loadout(run).map(gadget => {
+    ${operativeLoadout(run.operative).map(gadget => {
       const charge = state.kit?.charges[gadget] ?? 0;
       const detail = gadget === 'decoy' ? `${gear[gadget].detail} The guard will face ${decoyStep.facing}.` : gear[gadget].detail;
-      const unavailable = gadget === 'jam' && (!room.security?.length || state.relayOff);
-      return `<li><button type="button" data-gadget="${gadget}" ${charge && !unavailable ? '' : 'disabled'}>
-        <span><strong>${gear[gadget].title}</strong><small>${detail}</small></span><span class="gear-charge">${!charge ? 'Spent' : unavailable ? 'No devices' : '1 charge'}</span>
+      const restriction = gadget === 'jam' && (!room.security?.length || state.relayOff) ? 'No devices'
+        : gadget === 'softstep' && !room.creaks?.length ? 'No creaking boards' : '';
+      return `<li><button type="button" data-gadget="${gadget}" ${charge && !restriction ? '' : 'disabled'}>
+        <span><strong>${gear[gadget].title}</strong><small>${detail}</small></span><span class="gear-charge">${!charge ? 'Spent' : restriction || '1 charge'}</span>
       </button></li>`;
     }).join('')}</ul>`;
 }
@@ -153,17 +149,27 @@ export function expeditionResult(run: Expedition, haul: number, next?: Room): st
       <div class="dialog-actions"><button class="action primary" id="end-expedition" type="button" autofocus>Return to Hideout</button></div>`;
   }
   const nextRule = run.site === 'tour' ? TOUR_ROUTE[run.floor + 1]?.rule : undefined;
+  const shiftSite = run.site === 'night-shift' ? siteName(SHIFT_ROUTE[(run.floor + 1) % SHIFT_ROUTE.length]) : undefined;
+  const shiftNotice = shiftSite && next?.allLoot ? ' Both relics are required.' : '';
   const tourNotice = nextRule === 'sealed-relay' ? ' The vault relay is sealed.' : nextRule === 'all-loot' ? ' Both relics are required to open the exit.' : '';
   const kit = run.state.kit;
-  const charges = loadout(run).reduce((total, gadget) => total + (kit?.charges[gadget] ?? 0), 0);
+  const loadout = operativeLoadout(run.operative);
+  const services = shiftServices(run);
+  const charges = loadout.reduce((total, gadget) => total + (kit?.charges[gadget] ?? 0), 0);
   return `<p class="eyebrow">${label} cleared</p>
     <h2 id="dialog-title">${next ? 'The Service Exit' : 'The Final Exit'}</h2>
     <div class="heist-stats">
       <div><span class="field-label">Unsecured</span><strong>${number.format(haul)}</strong></div>
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
-      <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout(run).length}`}</strong></div>
+      <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout.length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}. ${next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    ${services.length ? `<fieldset class="shift-services">
+      <legend>Resupply stop</legend>
+      <label><input type="radio" name="shift-service" value="" checked> Keep current kit and alarm</label>
+      ${services.map(service => `<label><input type="radio" name="shift-service" value="${service}">
+        ${service === 'alarm' ? 'Reduce alarm by two' : `Refill ${gear[service].title}`}</label>`).join('')}
+    </fieldset>` : ''}
     <div class="dialog-actions">
       <button class="action primary" id="extract" type="button" autofocus>Extract</button>
       ${next ? '<button class="action subtle" id="descend" type="button">Go deeper</button>' : ''}

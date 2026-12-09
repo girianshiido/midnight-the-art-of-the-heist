@@ -300,7 +300,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 8);
+    assert.equal(starting.version, 9);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -403,7 +403,7 @@ async function playReplay(browser) {
     await button(page, 'Play as the Switch').tap();
     const night = (await save(page)).expedition;
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 1');
-    await playRoute(page, roomForFloor(night.seed, 0, 'endless'));
+    await playRoute(page, roomForFloor(night.seed, 0, 'night-shift'));
     await button(page, 'Go deeper').tap();
     const deeper = (await save(page)).expedition;
     assert.ok(deeper.escrow.value > 0);
@@ -411,10 +411,10 @@ async function playReplay(browser) {
     await page.reload();
     await page.getByText('Floor 2', { exact: true }).waitFor();
     assert.equal((await save(page)).expedition.escrow.value, deeper.escrow.value);
-    await playRoute(page, roomForFloor(night.seed, 1, 'endless'));
+    await playRoute(page, roomForFloor(night.seed, 1, 'night-shift'));
     await button(page, 'Extract').tap();
     const profile = (await save(page)).profile;
-    assert.equal(profile.bestShift.floors, 2);
+    assert.equal(profile.bestNightShift.floors, 2);
     assert.equal(profile.featured, featured);
     await button(page, 'Heist Records').tap();
     assert.match(await page.locator('.replay-records').first().textContent(), /2 floors cleared/);
@@ -639,6 +639,66 @@ async function playPalace(browser) {
   } finally { await context.close(); }
 }
 
+async function playShiftCheckpoint(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  const initial = {
+    version: 8, roomId: 'sapphire', mode: 'expedition', records: {},
+    settings: { sound: false, music: false, motion: false },
+    profile: { bank: 10000, escapes: 1, collection: {}, bestShift: { floors: 3, loot: 10000 } },
+  };
+  const exit = run => {
+    const room = roomForFloor(run.seed, run.floor, run.site);
+    return { ...run, state: { ...run.state, turn: 20, player: room.exit,
+      carried: 2 ** room.treasures.length - 1, status: 'escaped' } };
+  };
+  const legacy = startExpedition(7, 'endless', 'switch');
+
+  try {
+    await context.addInitScript(snapshot => {
+      if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
+    }, { ...initial, expedition: exit(legacy) });
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Go deeper').tap();
+    const continued = (await save(page)).expedition;
+    assert.equal(continued.site, 'endless');
+    assert.equal(continued.floor, 1);
+    assert.equal(await page.locator('#room-title').textContent(), roomForFloor(7, 1, 'endless').name);
+    assert.deepEqual((await save(page)).profile.bestShift, initial.profile.bestShift);
+
+    let run = startExpedition(11, 'night-shift', 'moth');
+    for (let floor = 0; floor < 4; floor++) run = descend(exit(run));
+    run = exit(run);
+    run.state.alarm = 4;
+    run.state.kit.charges.softstep = 0;
+    const oldHaul = run.escrow.value;
+    await page.evaluate(snapshot => localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot)),
+      { ...initial, version: 9, expedition: run });
+    await page.reload();
+    await page.getByText('Resupply stop', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('radio').count(), 3);
+    await page.getByRole('radio', { name: 'Refill Softstep' }).tap();
+    await button(page, 'Go deeper').tap();
+    const resupplied = (await save(page)).expedition;
+    assert.equal(resupplied.floor, 5);
+    assert.equal(resupplied.state.alarm, 4);
+    assert.equal(resupplied.state.kit.charges.softstep, 1);
+    assert.ok(resupplied.escrow.value > oldHaul);
+    await page.reload();
+    assert.equal(await page.locator('#room-number').textContent(), 'Floor 6');
+    assert.deepEqual((await save(page)).expedition, resupplied);
+    await button(page, 'Gear').tap();
+    assert.equal(await page.locator('[data-gadget="softstep"]').isEnabled(), false);
+    assert.match(await page.locator('[data-gadget="softstep"]').textContent(), /No creaking boards/);
+    console.log('Original Night Shift resumption, checkpoint choice, and persisted resupply verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -651,6 +711,7 @@ try {
     await playTour(engine);
     await playCasino(engine);
     await playPalace(engine);
+    await playShiftCheckpoint(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
@@ -661,6 +722,7 @@ try {
       await playTour(engine);
       await playCasino(engine);
       await playPalace(engine);
+      await playShiftCheckpoint(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

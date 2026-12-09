@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — Night Shift expanded
+
+- Five sites now rotate through three difficulty tiers in Night Shift. The Ghost, Switch, and Moth are all playable.
+- Every fifth cleared floor offers one optional service before descent. Restore a spent charge or reduce the alarm by two.
+- The palace ballroom requires both relics from the third circuit onward. Existing Night Shift expeditions retain their itinerary, and original records are archived separately.
+
 ## 0.8.0 — Palace of Masks
 
 - Three seeded palace floors and six collectible relics.

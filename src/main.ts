@@ -4,7 +4,7 @@ import {
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
-import { canDescend, dayKey, descend, floorLabel, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type Site } from './core/expedition';
+import { canDescend, dayKey, descend, floorLabel, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
 import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
@@ -103,6 +103,7 @@ function setRoom(index: number, resume = false) {
 function floorPrompt(site?: Site): string {
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
+  if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
   if (room.mirrors?.length) return room.security?.some(device => device.kind === 'laser')
     ? 'A laser covers the exit. Turn its mirror to redirect it.' : 'Mirrors bend sightlines. Turn them from Gear.';
   if (room.casino) return 'Cross the open gaps. Brass bars block the next move.';
@@ -333,7 +334,8 @@ function showResult() {
     const next = canDescend(run) ? roomForFloor(run.seed, run.floor + 1, run.site) : undefined;
     showDialog(expeditionResult(run, totalHaul(), next));
     element('descend')?.addEventListener('click', () => {
-      save.expedition = descend(run, room);
+      const choice = dialogContent.querySelector<HTMLInputElement>('[name="shift-service"]:checked')?.value;
+      save.expedition = descend(run, room, choice ? choice as ShiftService : undefined);
       enterExpedition();
     });
     element('extract')?.addEventListener('click', () => {
@@ -456,9 +458,10 @@ function showHideout(notice = '') {
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-shift')?.addEventListener('click', () => {
-    showDialog(shiftPanel(save.profile));
-    element('start-shift-ghost').addEventListener('click', () => enterExpedition('endless'));
-    element('start-shift-switch').addEventListener('click', () => enterExpedition('endless', 'switch'));
+    showDialog(shiftPanel(save.profile), true);
+    for (const operative of ['ghost', 'switch', 'moth'] as const) {
+      element(`start-shift-${operative}`).addEventListener('click', () => enterExpedition('night-shift', operative));
+    }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('show-heist-records').addEventListener('click', () => {

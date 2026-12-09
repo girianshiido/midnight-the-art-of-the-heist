@@ -1,4 +1,4 @@
-import { TOUR_KEYS, TOUR_ROUTE, relics, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
+import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, relics, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -20,13 +20,15 @@ export function dailyPanel(profile: Profile, day: string): string {
 }
 
 export function shiftPanel(profile: Profile): string {
-  const best = profile.bestShift;
+  const best = profile.bestNightShift;
   return `<p class="eyebrow">Endless expedition</p><h2 id="dialog-title">Night Shift</h2>
-    <p>Move between museum and bank floors. Alarm and gadget charges carry forward. Extract whenever you like to bank the haul and record your depth.</p>
-    ${best ? `<p class="replay-detail">Personal record: ${best.floors} floors · ${number.format(best.loot)} loot.</p>` : ''}
+    <p>Circle all five sites. The third circuit opens the palace vault, where both relics are required. At every fifth exit, recover one spent charge or lower the alarm by two before continuing.</p>
+    <ol class="tour-route" aria-label="Night Shift itinerary">${SHIFT_ROUTE.map((site, index) => `<li><span class="tour-index" aria-hidden="true">${index + 1}</span><span>${siteName(site)}</span></li>`).join('')}</ol>
+    ${best ? `<p class="replay-detail">Personal record · ${best.floors} floors · ${number.format(best.loot)} loot.</p>` : ''}
     <div class="dialog-actions">
       <button class="action primary" id="start-shift-ghost" type="button" autofocus>Play as the Ghost</button>
       <button class="action subtle" id="start-shift-switch" type="button">Play as the Switch</button>
+      <button class="action subtle" id="start-shift-moth" type="button">Play as the Moth</button>
       ${back}
     </div>`;
 }
@@ -59,11 +61,13 @@ export function tourPanel(profile: Profile): string {
 }
 
 export function recordsPanel(profile: Profile): string {
-  const best = profile.bestShift;
+  const best = profile.bestNightShift;
+  const original = profile.bestShift;
   const days = Object.entries(profile.dailyBests ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
   return `<h2 id="dialog-title">Heist Records</h2>
     <section class="replay-records"><h3>Night Shift</h3>
       <p>${best ? `${best.floors} floors cleared · ${number.format(best.loot)} loot extracted` : 'Extract in Night Shift to set a record.'}</p>
+      ${original ? `<p>Original route · ${original.floors} floors · ${number.format(original.loot)} loot</p>` : ''}
     </section>
     <section class="replay-records"><h3>The Grand Tour</h3>
       <p>${profile.bestTour ? tourScore(profile.bestTour) : 'Extract on floor six to set a record.'}</p>

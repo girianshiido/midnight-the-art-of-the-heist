@@ -500,3 +500,20 @@ dialog.hideout-scene {
 .tour-keys .relic-display { width: 21px; height: 21px; }
 .key-status { color: var(--muted); font-size: 11px; }
 .key-status.secured { color: var(--teal); }
+
+.shift-services {
+  margin: 14px 0 0;
+  padding: 3px 10px 6px;
+  border: 1px solid var(--line);
+  background: #101823a0;
+}
+.shift-services legend { padding-inline: 5px; color: var(--gold); font-size: 13px; }
+.shift-services label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ivory);
+  font-size: 13px;
+}
+.shift-services input { width: 18px; height: 18px; accent-color: var(--teal); }

@@ -32,7 +32,9 @@ Choose **Blackwood Manor** in the Hideout. Three seeded floors lead from the Lan
 
 **Daily Heist** shares a deterministic floor for the UTC date. Take every relic without detection, gear, or relays. The first extraction banks the haul. Replays can improve the personal turn record. A started run keeps its original date through midnight.
 
-**Night Shift** alternates museum and bank floors and keeps the alarm and remaining gear across floors. Depth ranks first, followed by haul at the same depth. Extract to record the result. **Heist Records** shows both modes on the current device. In **Collection**, select a secured relic to display it in the Hideout.
+**Night Shift** cycles through the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, and the Palace of Masks. Play as the Ghost, Switch, or Moth. Alarm and gadget charges carry between floors. Every fifth exit offers a choice before continuing. Restore one spent charge, lower the alarm by two, or keep the current kit and alarm. From the third circuit, you must take both relics from the palace vault.
+
+Extract to secure the haul and set a record. Depth ranks first, followed by loot at the same depth. **Heist Records** archives scores from the original museum-and-bank route, and saved runs on that route can resume. In **Collection**, select a secured relic to display it in the Hideout.
 
 ## The Grand Tour
 
