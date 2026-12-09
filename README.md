@@ -34,6 +34,12 @@ Choose **Blackwood Manor** in the Hideout. Three seeded floors lead from the Lan
 
 **Night Shift** alternates museum and bank floors and keeps the alarm and remaining gear across floors. Depth ranks first, followed by haul at the same depth. Extract to record the result. **Heist Records** shows both modes on the current device. In **Collection**, select a secured relic to display it in the Hideout.
 
+## The Grand Tour
+
+Secure the **Star of Orsay**, **ARGUS Heart**, and **Blackwood Testament** to unlock the six-floor expedition in the Hideout. Relics secured before the update count. Choose the Ghost, Switch, or Moth and take one kit through the museum, bank, and manor. Alarm and charges carry across every floor. The ARGUS relay is sealed, and the Portrait Library exit requires both relics.
+
+Every service exit still lets you bank the haul. A sixth-floor extraction sets a **Grand Tour** record in **Heist Records**. Higher loot comes first, followed by lower alarm and fewer total turns. Every seed offers the same potential haul.
+
 ## Development
 
 Requires Node.js 22.18 or newer.
@@ -56,7 +62,7 @@ npm run build
 MIDNIGHT_WEBKIT=1 npm run test:browser
 ```
 
-The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the campaign and expeditions, including the Manor on Chromium and WebKit. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
+The browser suite serves the build below a project subpath. It checks small-phone, landscape, tablet, and desktop sizes and drives the campaign and expeditions, including Blackwood Manor and the Grand Tour on Chromium and WebKit. A physical iPhone pass is still required to measure iOS Safari chrome, touch, audio, and installation.
 
 To create a single-page offline edition for desktop browsers, run `node scripts/standalone.mjs MIDNIGHT.html` after the build.
 
@@ -66,4 +72,4 @@ In the repository’s **Settings → Pages**, select **GitHub Actions** as the s
 
 ## Assets
 
-The Imperial Museum, Helix Bank, and Blackwood Manor backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.
+The Imperial Museum, Helix Bank, Blackwood Manor, and Hideout backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.

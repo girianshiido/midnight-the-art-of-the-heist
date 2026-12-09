@@ -50,3 +50,10 @@ The Lantern Hall introduces shadow and noise. The Music Room puts creaking board
 A shadow square is exempt from guard sight without shortening the sightline. Contact is still resolved at the end of the turn. Creaks add two alarm on entry. The Moth replaces the decoy with Softstep, which spends one turn to suppress noise on the next two displacements. The effect ends on descent. Using a shadow, a detour, or a gadget lets the player manage a noisy crossing.
 
 The seeded transforms preserve the passage, the cache and marked terrain. The generator verifies a full-loot zero-alarm route through the passage without gear. The Manor has its own six relics in the collection and shares the expedition progression and save format.
+
+
+## The Grand Tour
+
+Three relics already banked in the collection unlock a six-floor route through the three buildings. Museum, bank, and manor each supply a first pass and an advanced floor. The three operatives offer different ways to reserve the shared kit for later hazards. There is no charge refill or alarm reset at site boundaries. The record requires extraction on the final floor. Earlier exits pay the current haul.
+
+The back half has a fixed roster of the Crown Chamber, ARGUS Vault, and Portrait Library to hold maximum loot constant across seeds. ARGUS has no relay. Its layouts are checked with the relay already removed. The library exit requires the Moonstone Reliquary from the passage cache in addition to the Testament. Total elapsed turns are accumulated at each descent and saved with the current expedition. Final records rank by loot, then by lower alarm, then by fewer turns.

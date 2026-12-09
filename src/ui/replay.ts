@@ -1,4 +1,4 @@
-import { relics, type Profile } from '../core/expedition';
+import { TOUR_KEYS, TOUR_ROUTE, relics, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -31,12 +31,43 @@ export function shiftPanel(profile: Profile): string {
     </div>`;
 }
 
+function tourScore(record: TourRecord): string {
+  return `${number.format(record.loot)} loot · ${record.alarm} alarm · ${record.turns} turns`;
+}
+
+export function tourPanel(profile: Profile): string {
+  const unlocked = tourUnlocked(profile);
+  return `<h2 id="dialog-title">The Grand Tour</h2>
+    <p>Six floors. One kit and one alarm meter across all three sites. Extract early to bank your haul, or reach the final exit to set a record.</p>
+    ${unlocked ? `<ol class="tour-route" aria-label="Tour itinerary">${TOUR_ROUTE.map((stop, index) => `<li>
+      <span class="tour-index" aria-hidden="true">${index + 1}</span><span>${stop.label}
+      ${stop.rule ? `<small>${stop.rule === 'sealed-relay' ? 'Relay sealed' : 'Both relics required'}</small>` : ''}</span></li>`).join('')}</ol>
+      ${profile.bestTour ? `<p class="replay-detail">Best complete tour · ${tourScore(profile.bestTour)}</p>` : ''}
+      <p class="tour-loadout">Every operative carries Smoke Veil and Blink. Choose your third gadget.</p>
+      <ul class="gear-list tour-crew">
+        <li><button type="button" data-tour="ghost" autofocus><span><strong>The Ghost</strong><small>Clockwork Decoy</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
+        <li><button type="button" data-tour="switch"><span><strong>The Switch</strong><small>Pulse Key</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>
+        <li><button type="button" data-tour="moth"><span><strong>The Moth</strong><small>Softstep</small></span><i class="operative-marker moth-marker" aria-hidden="true"></i></button></li>
+      </ul>` :
+      `<p class="tour-loadout">Secure all three relics to unlock the tour.</p><ul class="tour-keys">${TOUR_KEYS.map(({ site, relic }) => {
+        const secured = Boolean(profile.collection[relic.name]);
+        return `<li><span class="relic-display" data-kind="${relic.kind}" aria-hidden="true"></span>
+          <span><strong>${relic.name}</strong><small>${siteName(site)}</small></span>
+          <span class="key-status ${secured ? 'secured' : ''}">${secured ? 'Secured' : 'Missing'}</span></li>`;
+      }).join('')}</ul>`}
+    <div class="dialog-actions">${back}</div>`;
+}
+
 export function recordsPanel(profile: Profile): string {
   const best = profile.bestShift;
   const days = Object.entries(profile.dailyBests ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
   return `<h2 id="dialog-title">Heist Records</h2>
     <section class="replay-records"><h3>Night Shift</h3>
       <p>${best ? `${best.floors} floors cleared · ${number.format(best.loot)} loot extracted` : 'Extract in Night Shift to set a record.'}</p>
+    </section>
+    <section class="replay-records"><h3>The Grand Tour</h3>
+      <p>${profile.bestTour ? tourScore(profile.bestTour) : 'Extract on floor six to set a record.'}</p>
+      <p>Records rank by haul, then lower alarm and fewer turns.</p>
     </section>
     <section class="replay-records"><h3>Daily Heist</h3>
       ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><time datetime="${day}">${day}</time><strong>${turns} turns</strong></li>`).join('')}</ol>`

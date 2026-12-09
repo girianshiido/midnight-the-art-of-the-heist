@@ -1,5 +1,5 @@
 import { ALARM_LIMIT, GADGETS, nextGuard, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, floorLabel, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
+import { MAX_RELICS, TOUR_ROUTE, floorLabel, sealedKit, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
 import { manor } from '../content/manor';
@@ -28,7 +28,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
     <p>${run ? `${run.site === 'daily' ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
-      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
       <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
@@ -111,6 +111,8 @@ export function expeditionResult(run: Expedition, haul: number, next?: Room): st
       <p>${cause} You lost ${number.format(haul)} in unsecured loot. The collection in your hideout is safe.</p>
       <div class="dialog-actions"><button class="action primary" id="end-expedition" type="button" autofocus>Return to Hideout</button></div>`;
   }
+  const nextRule = run.site === 'tour' ? TOUR_ROUTE[run.floor + 1]?.rule : undefined;
+  const tourNotice = nextRule === 'sealed-relay' ? ' The vault relay is sealed.' : nextRule === 'all-loot' ? ' Both relics are required to open the exit.' : '';
   const kit = run.state.kit;
   const charges = loadout(run).reduce((total, gadget) => total + (kit?.charges[gadget] ?? 0), 0);
   return `<p class="eyebrow">${label} cleared</p>
@@ -120,7 +122,7 @@ export function expeditionResult(run: Expedition, haul: number, next?: Room): st
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
       <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout(run).length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}. ${next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}. ${next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice} You carry the full haul, alarm and remaining charges.` : run.site === 'daily' ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="extract" type="button" autofocus>Extract</button>
       ${next ? '<button class="action subtle" id="descend" type="button">Go deeper</button>' : ''}

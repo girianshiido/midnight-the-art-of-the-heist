@@ -5,7 +5,7 @@ import { SITES, MAX_CHARGES, dailySeed, floorsFor, relics, roomForFloor, sealedK
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean };
 export type Save = {
-  version: 5;
+  version: 6;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -65,24 +65,26 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
     if (run.masks.length || !validEscrow(run.escrow, run.floor)) return false;
   } else if (run.masks.length !== run.floor || run.escrow !== undefined || !run.masks.every((carried, floor) => {
     const room = roomForFloor(run.seed, floor, run.site);
-    return integer(carried, 0, 2 ** room.treasures.length - 1)
-      && room.treasures.some((item, index) => item.target && (carried & (1 << index)));
+    return integer(carried, 0, 2 ** room.treasures.length - 1) && hasTarget(room, { carried });
   })) return false;
 
   if (!validState(run.state, roomForFloor(run.seed, run.floor, run.site), true)) return false;
+  if (run.site === 'tour') {
+    if (!integer(run.tourTurns, run.floor, run.floor ? Number.MAX_SAFE_INTEGER - run.state.turn : 0)) return false;
+  } else if (run.tourTurns !== undefined) return false;
   return !sealedKit(run.site) || GADGETS.every(gadget => !run.state.kit?.charges[gadget]);
 }
 
 export function load(): Save {
   const empty: Save = {
-    version: 5, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
+    version: 6, roomId: rooms[0].id, records: {}, settings: { sound: false, music: true, motion: true },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return empty;
     const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 5)) return empty;
+    if (!integer(value.version, 1, 6)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -109,6 +111,11 @@ export function load(): Save {
       if (typeof featured === 'string' && Object.hasOwn(empty.profile.collection, featured)) empty.profile.featured = featured;
       const best = value.profile?.bestShift;
       if (best && integer(best.floors, 1) && integer(best.loot, 1)) empty.profile.bestShift = best;
+      const tour = value.profile?.bestTour;
+      if (tour && integer(tour.loot, 1) && integer(tour.alarm, 0, ALARM_LIMIT - 1) && tour.alarm % 2 === 0
+        && integer(tour.turns, floorsFor('tour'))) {
+        empty.profile.bestTour = { loot: tour.loot, alarm: tour.alarm, turns: tour.turns };
+      }
       for (const [day, turns] of Object.entries(value.profile?.dailyBests ?? {})) {
         if (!validDay(day) || !integer(turns, 1)) continue;
         (empty.profile.dailyBests ??= {})[day] = turns;

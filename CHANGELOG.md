@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — The Grand Tour
+
+- Three collected relics unlock a six-floor expedition across the Imperial Museum, Helix Bank, and Blackwood Manor. All three operatives can attempt it with one kit and a shared alarm meter.
+- The advanced ARGUS Vault has a sealed relay. The final library floor requires both relics, including its passage cache.
+- Completed Tour records compare loot, alarm, and total turns. Early extraction still banks the haul.
+- The Hideout and Grand Tour briefing have an illustrated backdrop. Save version 6 retains earlier expeditions and counts previously secured relics toward the unlock.
+
 ## 0.5.0 — Blackwood Manor
 
 - Blackwood Manor adds three seeded floors, shadow cover, creaking parquet, and six collectible relics. The Portrait Library holds the Moonstone Reliquary in a hidden cache.

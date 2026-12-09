@@ -128,7 +128,7 @@ export function turnPhase(room: Room, turn: number): string {
   )].join(':');
 }
 
-export function hasTarget(room: Room, state: GameState): boolean {
+export function hasTarget(room: Room, state: Pick<GameState, 'carried'>): boolean {
   if (room.allLoot) return state.carried === 2 ** room.treasures.length - 1;
   return room.treasures.some((treasure, index) => treasure.target && !!(state.carried & (1 << index)));
 }

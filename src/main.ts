@@ -4,9 +4,9 @@ import {
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
-import { canDescend, dayKey, descend, floorLabel, priorHaul, roomForFloor, secureExpedition, startDailyExpedition, startExpedition, type Operative, type Site } from './core/expedition';
+import { canDescend, dayKey, descend, floorLabel, priorHaul, roomForFloor, secureExpedition, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type Site } from './core/expedition';
 import { collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, manorPanel } from './ui/expedition';
-import { dailyPanel, recordsPanel, shiftPanel } from './ui/replay';
+import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
 import { load, persist, unlockIndex } from './persistence/save';
@@ -101,6 +101,7 @@ function setRoom(index: number, resume = false) {
 }
 
 function floorPrompt(site?: Site): string {
+  if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (room.manor) return 'Hide in shadows. Creaking boards raise the alarm.';
   if (site === 'daily') return 'Take every relic. A single detection ends the daily heist.';
   if (room.security?.length) return 'Violet squares show cameras. Cyan lines show live lasers.';
@@ -109,6 +110,7 @@ function floorPrompt(site?: Site): string {
 }
 
 function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost', day = dayKey()) {
+  if (site === 'tour' && !save.expedition && !tourUnlocked(save.profile)) return;
   const run = save.expedition ?? (site === 'daily'
     ? startDailyExpedition(day)
     : startExpedition(crypto.getRandomValues(new Uint32Array(1))[0], site, operative));
@@ -173,6 +175,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
 
   document.body.dataset.site = room.manor ? 'manor' : bank ? 'helix' : 'museum';
   element('site-label').textContent = room.manor ? 'Blackwood Manor' : bank ? 'Helix Bank' : 'Imperial Museum';
+  element('tiles').setAttribute('aria-label', `${element('site-label').textContent} map. Use the arrow keys to move.`);
   element('camera-legend').hidden = !room.security?.some(device => device.kind === 'camera');
   element('laser-legend').hidden = !room.security?.some(device => device.kind === 'laser');
   element('shadow-legend').hidden = !room.shadows?.length;
@@ -186,7 +189,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   element('briefing').textContent = run && !room.manor ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
   element('wing').textContent = room.wing;
-  element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}`;
+  element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}${run?.tourTurns ? ` · ${run.tourTurns + state.turn} total` : ''}`;
   element('par').textContent = String(room.par);
   element('objective-label').textContent = room.allLoot ? 'Required loot' : 'Prime target';
   element('target').textContent = room.allLoot ? `All relics (${bag.length}/${room.treasures.length})` : target.name;
@@ -254,7 +257,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
 }
 
 function message(events: readonly TurnEvent[], action: Action): string {
-  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : room.allLoot ? 'This heist required zero alarm.' : 'The alarm reached its limit.';
+  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : room.alarmLimit === 2 ? 'This heist required zero alarm.' : 'The alarm reached its limit.';
   if (state.status === 'escaped') return 'You slipped out with the loot.';
   if (events.some(event => event.type === 'laser')) return 'Laser tripped. Alarm increased by two.';
   if (events.some(event => event.type === 'camera')) return 'Camera spotted you. Alarm increased by two.';
@@ -301,7 +304,8 @@ function act(action: Action) {
 }
 
 let tileFocusAfterDialog = false;
-function showDialog(content: string) {
+function showDialog(content: string, inHideout = false) {
+  dialog.classList.toggle('hideout-scene', inHideout);
   dialogContent.innerHTML = content;
   if (!dialog.open) dialog.showModal();
   (dialogContent.querySelector<HTMLElement>('[autofocus]') ?? element('close')).focus();
@@ -319,11 +323,15 @@ function showResult() {
     element('extract')?.addEventListener('click', () => {
       const secured = secureExpedition(save.profile, run, room);
       const value = secured.bank - save.profile.bank;
+      const openedTour = !tourUnlocked(save.profile) && tourUnlocked(secured);
       const note = run.site === 'daily' && run.day
         ? `Extracted in ${state.turn} turns. Best for ${run.day}: ${secured.dailyBests?.[run.day]} turns.`
-        : `${number.format(value)} secured. Your collection has been updated.`;
+        : run.site === 'tour' && !next
+          ? `Grand Tour complete. ${number.format(value)} secured in ${(run.tourTurns ?? 0) + state.turn} turns.`
+          : `${number.format(value)} secured. Your collection has been updated.`;
+      const proceeds = run.site === 'daily' && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
       save.profile = secured;
-      finishExpedition(run.site === 'daily' && value > 0 ? `${note} ${number.format(value)} loot secured.` : note);
+      finishExpedition(openedTour ? `${proceeds} The Grand Tour is now open.` : proceeds);
     });
     element('end-expedition')?.addEventListener('click', () => finishExpedition('You escaped custody. Your secured haul is intact.'));
     return;
@@ -390,7 +398,7 @@ function roomSelect() {
 
 function showHideout(notice = '') {
   window.clearTimeout(resultTimer);
-  showDialog(hideoutPanel(save.profile, save.expedition, notice));
+  showDialog(hideoutPanel(save.profile, save.expedition, notice), true);
   element('start-expedition').addEventListener('click', () => enterExpedition());
   element('select-helix')?.addEventListener('click', () => {
     showDialog(helixPanel(save.profile));
@@ -402,6 +410,13 @@ function showHideout(notice = '') {
     showDialog(manorPanel());
     element('choose-moth').addEventListener('click', () => enterExpedition('manor', 'moth'));
     element('choose-manor-ghost').addEventListener('click', () => enterExpedition('manor'));
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
+  element('select-tour')?.addEventListener('click', () => {
+    showDialog(tourPanel(save.profile), true);
+    for (const operative of ['ghost', 'switch', 'moth'] as const) {
+      dialogContent.querySelector(`[data-tour="${operative}"]`)?.addEventListener('click', () => enterExpedition('tour', operative));
+    }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-contract')?.addEventListener('click', () => {

@@ -11,20 +11,42 @@ export const MAX_CHARGES = 1;
 export const relics = [...rooms, ...helix, ...manor].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor'] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'endless', 'manor', 'tour'] as const;
 export type Site = typeof SITES[number];
 export type Operative = 'ghost' | 'switch' | 'moth';
 export type Haul = { value: number; relics: Record<string, number> };
 export type ShiftRecord = { floors: number; loot: number };
+export type TourRecord = { loot: number; alarm: number; turns: number };
 export type Expedition = {
   seed: number; site?: Site; operative?: Operative; day?: string;
-  floor: number; masks: number[]; escrow?: Haul; state: GameState;
+  floor: number; tourTurns?: number; masks: number[]; escrow?: Haul; state: GameState;
 };
 export type Profile = {
   bank: number; escapes: number; collection: Record<string, number>;
   helixClears?: number; contractClears?: number;
-  dailyBests?: Record<string, number>; bestShift?: ShiftRecord; featured?: string;
+  dailyBests?: Record<string, number>; bestShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
 };
+
+export const TOUR_KEYS = [
+  { site: 'museum', relic: rooms[0].treasures[0] },
+  { site: 'helix', relic: helix[2].treasures[0] },
+  { site: 'manor', relic: manor[2].treasures[0] },
+] as const;
+
+export const TOUR_ROUTE: readonly {
+  site: 'museum' | 'helix' | 'manor'; tier: number; label: string; rule?: 'sealed-relay' | 'all-loot';
+}[] = [
+  { site: 'museum', tier: 0, label: 'Sapphire Gallery' },
+  { site: 'helix', tier: 0, label: 'Glass Atrium' },
+  { site: 'manor', tier: 1, label: 'Music Room' },
+  { site: 'museum', tier: 2, label: 'Crown Chamber' },
+  { site: 'helix', tier: 2, label: 'ARGUS Vault', rule: 'sealed-relay' },
+  { site: 'manor', tier: 2, label: 'Portrait Library', rule: 'all-loot' },
+];
+
+export function tourUnlocked(profile: Profile): boolean {
+  return TOUR_KEYS.every(({ relic }) => (profile.collection[relic.name] ?? 0) > 0);
+}
 
 export function dayKey(now = new Date()): string {
   return now.toISOString().slice(0, 10);
@@ -42,6 +64,7 @@ export function dailySeed(day: string): number {
 
 export function floorsFor(site?: Site): number {
   if (site === 'endless') return Infinity;
+  if (site === 'tour') return TOUR_ROUTE.length;
   return site === 'contract' || site === 'daily' ? 1 : FLOOR_COUNT;
 }
 
@@ -56,6 +79,7 @@ export function siteName(site?: Site): string {
     case 'contract': return 'Clean Circuit';
     case 'daily': return 'Daily Heist';
     case 'endless': return 'Night Shift';
+    case 'tour': return 'The Grand Tour';
     default: return 'Imperial Museum';
   }
 }
@@ -154,6 +178,13 @@ export function cleanEscapeExists(room: Room): boolean {
   return false;
 }
 
+function checkedVariant(blueprint: Room, floor: number, pick: (limit: number) => number): Room | undefined {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = variant(blueprint, floor, pick);
+    if (cleanEscapeExists(candidate)) return candidate;
+  }
+}
+
 export function roomForFloor(seed: number, floor: number, site: Site = 'museum'): Room {
   if (site === 'daily') {
     const pick = random(seed ^ 0x143fac3b);
@@ -172,6 +203,23 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     const tier = position === 3 ? 2 : Math.min(2, block + Number(position === 2));
     return roomForFloor((seed ^ Math.imul(floor + 1, 0x85ebca6b)) >>> 0, tier, building);
   }
+  if (site === 'tour') {
+    const stop = TOUR_ROUTE[floor];
+    const floorSeed = (seed ^ Math.imul(floor + 1, 0x85ebca6b)) >>> 0;
+    if (stop.site === 'museum' && stop.tier === 2) {
+      const crown = { ...rooms[4], sightRange: 3 };
+      return checkedVariant(crown, stop.tier, random(floorSeed)) ?? crown;
+    }
+    if (stop.rule === 'sealed-relay') {
+      const vault = { ...helix[2], relay: undefined };
+      return checkedVariant(vault, stop.tier, random(floorSeed)) ?? vault;
+    }
+    const room = roomForFloor(floorSeed, stop.tier, stop.site);
+    if (stop.rule === 'all-loot') {
+      return { ...room, allLoot: true, briefing: 'Take both relics. The Moonstone Reliquary is behind the secret passage.' };
+    }
+    return room;
+  }
   if (site === 'contract') return cleanCircuit;
   const pick = random(seed ^ Math.imul(floor + 1, 0x9e3779b9));
   const templates = variants[floor];
@@ -184,11 +232,8 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
       ...treasure, value: site === 'museum' ? Math.round(treasure.value * [1, 1.3, 1.65][floor]) : treasure.value,
     })),
   };
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate = variant(blueprint, floor, pick);
-    if (cleanEscapeExists(candidate)) return candidate;
-  }
-  return site !== 'museum' || cleanEscapeExists(blueprint) ? blueprint : { ...blueprint, sightRange: 2 };
+  return checkedVariant(blueprint, floor, pick)
+    ?? (site !== 'museum' || cleanEscapeExists(blueprint) ? blueprint : { ...blueprint, sightRange: 2 });
 }
 
 function newExpedition(seed: number, site: Site, operative: Operative): Expedition {
@@ -201,7 +246,7 @@ function newExpedition(seed: number, site: Site, operative: Operative): Expediti
   };
   const state = startRoom(roomForFloor(seed, 0, site));
   state.kit = { charges, smoke: 0, jam: 0, softstep: 0, delay: 0, turned: false };
-  return { seed, site, operative, floor: 0, masks: [], state };
+  return { seed, site, operative, floor: 0, masks: [], state, ...(site === 'tour' ? { tourTurns: 0 } : {}) };
 }
 
 export function startExpedition(seed: number, site: Exclude<Site, 'daily'> = 'museum', operative: Operative = 'ghost'): Expedition {
@@ -224,7 +269,10 @@ export function descend(run: Expedition, room = roomForFloor(run.seed, run.floor
   if (run.site === 'endless') {
     return { ...run, floor, state, escrow: addLoot(priorHaul(run), collected(room, run.state)) };
   }
-  return { ...run, floor, masks: [...run.masks, run.state.carried], state };
+  return {
+    ...run, floor, masks: [...run.masks, run.state.carried], state,
+    ...(run.tourTurns === undefined ? {} : { tourTurns: run.tourTurns + run.state.turn }),
+  };
 }
 
 function addLoot(haul: Haul, items: ReturnType<typeof collected>): Haul {
@@ -265,6 +313,14 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
     const best = profile.bestShift;
     if (!best || floors > best.floors || (floors === best.floors && haul.value > best.loot)) {
       updated.bestShift = { floors, loot: haul.value };
+    }
+  }
+  if (run.site === 'tour' && !canDescend(run)) {
+    const record = { loot: haul.value, alarm: run.state.alarm, turns: (run.tourTurns ?? 0) + run.state.turn };
+    const best = profile.bestTour;
+    if (!best || record.loot > best.loot || (record.loot === best.loot &&
+      (record.alarm < best.alarm || (record.alarm === best.alarm && record.turns < best.turns)))) {
+      updated.bestTour = record;
     }
   }
   return updated;

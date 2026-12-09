@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { DIRECTIONS, takeTurn } from '../src/core/engine.ts';
-import { FLOOR_COUNT, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
+import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -281,7 +281,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 5);
+    assert.equal(starting.version, 6);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -451,6 +451,80 @@ async function playManor(browser) {
   } finally { await context.close(); }
 }
 
+async function playTour(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  const initial = {
+    version: 5, roomId: 'sapphire', mode: 'campaign', records: {},
+    settings: { sound: false, music: false, motion: false },
+    profile: { bank: 8800, escapes: 2, collection: Object.fromEntries(TOUR_KEYS.slice(0, 2).map(({ relic }) => [relic.name, 1])) },
+  };
+  try {
+    await context.addInitScript(snapshot => {
+      if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
+    }, initial);
+    const page = await context.newPage();
+    await page.goto(url);
+    await button(page, 'Hideout').tap();
+    await button(page, 'The Grand Tour').tap();
+    assert.equal(await page.locator('.tour-keys .secured').count(), 2);
+    assert.equal(await page.locator('[data-tour]').count(), 0);
+
+    const earlierRun = startExpedition(9, 'manor', 'moth');
+    const library = roomForFloor(earlierRun.seed, 2, 'manor');
+    earlierRun.floor = 2;
+    earlierRun.masks = [3, 3];
+    earlierRun.state = { ...earlierRun.state, player: library.exit, carried: 3, turn: 20, status: 'escaped' };
+    await page.evaluate(snapshot => localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot)),
+      { ...initial, expedition: earlierRun, mode: 'expedition' });
+    await page.reload();
+    await button(page, 'Extract').tap();
+    assert.match(await page.locator('.hideout-notice').textContent(), /Grand Tour is now open/);
+    const startingBank = (await save(page)).profile.bank;
+
+    await button(page, 'The Grand Tour').tap();
+    assert.equal(await page.locator('.tour-route li').count(), TOUR_ROUTE.length);
+    assert.equal(await page.locator('[data-tour]').count(), 3);
+    await page.locator('[data-tour="switch"]').tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.site, 'tour');
+    assert.equal(run.operative, 'switch');
+    let turns = 0;
+    let haul = 0;
+    for (const [floor, stop] of TOUR_ROUTE.entries()) {
+      if (floor === 4) {
+        await page.reload();
+        await page.getByText('Floor 5 of 6', { exact: true }).waitFor();
+        assert.equal((await save(page)).expedition.tourTurns, turns);
+      }
+      const room = roomForFloor(run.seed, floor, 'tour');
+      assert.equal(await page.locator('body').getAttribute('data-site'), stop.site);
+      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      await playRoute(page, room);
+      turns += (await save(page)).expedition.state.turn;
+      haul += room.treasures.reduce((sum, item) => sum + item.value, 0);
+      if (floor < TOUR_ROUTE.length - 1) {
+        if (floor === 3) assert.match(await page.locator('#dialog-content').textContent(), /vault relay is sealed/);
+        if (floor === 4) assert.match(await page.locator('#dialog-content').textContent(), /Both relics are required/);
+        await button(page, 'Go deeper').tap();
+      }
+    }
+    await button(page, 'Extract').tap();
+    const final = await save(page);
+    assert.equal(final.expedition, undefined);
+    assert.deepEqual(final.profile.bestTour, { loot: haul, alarm: 0, turns });
+    assert.equal(final.profile.bank, startingBank + haul);
+    assert.match(await page.locator('.hideout-notice').textContent(), /Grand Tour complete/);
+    await button(page, 'Heist Records').tap();
+    assert.match(await page.locator('.replay-records').filter({ hasText: 'The Grand Tour' }).textContent(), new RegExp(`0 alarm · ${turns} turns`));
+    console.log('Version 5 save migration, relic-based unlock, all six Tour floors, and final record verified.');
+  } finally { await context.close(); }
+}
+
 try {
   const engine = await chromium.launch({ executablePath: process.env.MIDNIGHT_CHROME });
   try {
@@ -460,6 +534,7 @@ try {
     await playHelix(engine);
     await playReplay(engine);
     await playManor(engine);
+    await playTour(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {
@@ -467,6 +542,7 @@ try {
     try {
       await layout(engine, 'WebKit');
       await playManor(engine);
+      await playTour(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }
