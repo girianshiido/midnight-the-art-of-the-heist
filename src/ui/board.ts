@@ -341,10 +341,11 @@ function jewel(ctx: CanvasRenderingContext2D, x: number, y: number, kind: Treasu
 function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: PatrolStep['facing'], operative?: Operative, silver = false) {
   const isSwitch = operative === 'switch';
   const isMoth = operative === 'moth';
+  const isForger = operative === 'forger';
   const isGuard = facing !== undefined;
-  const trim = isGuard ? (silver ? '#e2e8ee' : '#f3a681') : isSwitch ? '#c1e3ff' : isMoth ? '#ead5f6' : '#a9f3e5';
-  const shadow = isGuard ? (silver ? '#272c43' : '#431f2c') : isSwitch ? '#211e48' : isMoth ? '#2b183b' : '#162d38';
-  const fabric = isGuard ? (silver ? '#515c77' : '#69434b') : isSwitch ? '#3d4479' : isMoth ? '#6d4a73' : '#304e5a';
+  const trim = isGuard ? (silver ? '#e2e8ee' : '#f3a681') : isSwitch ? '#c1e3ff' : isMoth ? '#ead5f6' : isForger ? '#ffe4b2' : '#a9f3e5';
+  const shadow = isGuard ? (silver ? '#272c43' : '#431f2c') : isSwitch ? '#211e48' : isMoth ? '#2b183b' : isForger ? '#311d35' : '#162d38';
+  const fabric = isGuard ? (silver ? '#515c77' : '#69434b') : isSwitch ? '#3d4479' : isMoth ? '#6d4a73' : isForger ? '#69445f' : '#304e5a';
   oval(ctx, x, y + 24, 24, 10, '#0b1118bb');
   oval(ctx, x, y + 23, 20, 7, isGuard ? '#e878684b' : '#75f8e477');
   oval(ctx, x, y + 21, 17, 5, COLORS.ink);
@@ -361,6 +362,11 @@ function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: Patr
     poly(ctx, [x - 16, y - 9, x - 13, y - 24, x - 6, y - 31, x, y - 28, x + 6, y - 31, x + 13, y - 24, x + 16, y - 9, x, y - 3], shadow, trim);
     poly(ctx, [x - 11, y - 20, x - 1, y - 14, x - 9, y - 13], trim);
     poly(ctx, [x + 11, y - 20, x + 1, y - 14, x + 9, y - 13], trim);
+  } else if (isForger) {
+    oval(ctx, x, y - 22, 18, 8, shadow);
+    poly(ctx, [x - 12, y - 23, x + 13, y - 23, x + 9, y - 12, x, y - 5, x - 9, y - 12], trim);
+    poly(ctx, [x - 9, y - 19, x - 1, y - 16, x - 7, y - 15], shadow);
+    poly(ctx, [x + 9, y - 19, x + 1, y - 16, x + 7, y - 15], shadow);
   } else {
     poly(ctx, [x - 18, y - 15, x - 10, y - 20, x - 8, y - 29, x + 8, y - 29, x + 10, y - 20, x + 18, y - 15, x + 12, y - 13, x - 12, y - 13], shadow, trim);
     poly(ctx, [x - 9, y - 21, x + 9, y - 21, x + 11, y - 18, x - 11, y - 18], trim);
@@ -534,6 +540,15 @@ export class Board {
     door(ctx, ...center(room.exit), hasTarget(room, frame.state));
     const bag = collected(room, frame.state);
     for (const item of room.treasures) {
+      if (frame.state.replicaTile === item.tile) {
+        const [x, y] = center(item.tile);
+        ctx.globalAlpha = .55;
+        jewel(ctx, x, y, item.kind, false);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2;
+        poly(ctx, [x - 26, y - 33, x - 19, y - 26, x - 26, y - 19, x - 33, y - 26], '#262034', '#eddcb2');
+        continue;
+      }
       if (!bag.includes(item)) {
         const [x, y] = center(item.tile);
         const sealed = room.core && stage < 2;

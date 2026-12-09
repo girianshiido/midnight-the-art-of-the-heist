@@ -2,14 +2,14 @@ export const SIZE = 5;
 export const ALARM_LIMIT = 8;
 export const DIRECTIONS = ['north', 'east', 'south', 'west'] as const;
 export type Direction = typeof DIRECTIONS[number];
-export const GADGETS = ['smoke', 'decoy', 'blink', 'jam', 'softstep'] as const;
+export const GADGETS = ['smoke', 'decoy', 'blink', 'jam', 'softstep', 'replica'] as const;
 export type Gadget = typeof GADGETS[number];
 export type Action =
   | { type: 'move' | 'blink'; direction: Direction }
   | { type: 'mirror'; index: number }
-  | { type: 'wait' | 'smoke' | 'decoy' | 'jam' | 'softstep' | 'relay' | 'passage' };
+  | { type: 'wait' | 'smoke' | 'decoy' | 'jam' | 'softstep' | 'replica' | 'relay' | 'passage' };
 export type Kit = {
-  charges: Record<Exclude<Gadget, 'jam' | 'softstep'>, number> & { jam?: number; softstep?: number };
+  charges: Record<'smoke' | 'decoy' | 'blink', number> & Partial<Record<'jam' | 'softstep' | 'replica', number>>;
   smoke: number;
   jam?: number;
   softstep?: number;
@@ -60,6 +60,7 @@ export type GameState = {
   relayOff?: true;
   coreStage?: number;
   mirrorsTurned?: number;
+  replicaTile?: number;
   status: 'playing' | 'escaped' | 'captured';
   reason: 'collision' | 'alarm' | 'time' | null;
 };
@@ -193,6 +194,13 @@ export function relayTile(room: Room, state: Pick<GameState, 'relayOff' | 'coreS
   if (!state.relayOff) return room.relay;
 }
 
+export function replicaTarget(room: Room, state: GameState): Treasure | undefined {
+  if (!state.kit?.charges.replica || (room.core && state.coreStage !== 2)) return;
+  return room.treasures.find((treasure, index) => treasure.target && !(state.carried & (1 << index))
+    && DIRECTIONS.some(direction => tileAt(state.player, direction) === treasure.tile)
+    && !shutterBlocks(room, state.player, treasure.tile, state.turn + 1));
+}
+
 export function destination(room: Room, state: GameState, action: Action): number | undefined {
   if (state.status !== 'playing') return;
   if (action.type === 'mirror') {
@@ -211,6 +219,7 @@ export function destination(room: Room, state: GameState, action: Action): numbe
   if (action.type !== 'move' && action.type !== 'wait' && !state.kit?.charges[action.type]) return;
   if (action.type === 'jam' && (!securityDevices(room, state.coreStage).length || state.relayOff)) return;
   if (action.type === 'softstep' && !room.creaks?.length) return;
+  if (action.type === 'replica' && !replicaTarget(room, state)) return;
   if (!('direction' in action)) return state.player;
   const tile = tileAt(state.player, action.direction, action.type === 'blink' ? 2 : 1);
   if (tile === undefined || room.walls.includes(tile)) return;
@@ -257,10 +266,12 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
       turned: action.type === 'decoy',
     };
   }
-  const found = room.treasures.findIndex((treasure, index) => treasure.tile === player && !(state.carried & (1 << index)));
+  const swap = action.type === 'replica' ? replicaTarget(room, previous) : undefined;
+  const found = room.treasures.findIndex((treasure, index) => treasure.tile === (swap?.tile ?? player) && !(state.carried & (1 << index)));
   if (found >= 0 && (!room.core || state.coreStage === 2)) {
     const treasure = room.treasures[found];
     state.carried |= 1 << found;
+    if (swap) state.replicaTile = swap.tile;
     events.push({ type: 'loot', treasure });
     if (!hasTarget(room, previous) && hasTarget(room, state)) events.push({ type: 'opened' });
   }

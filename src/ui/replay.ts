@@ -1,4 +1,4 @@
-import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
+import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, forgerUnlocked, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -37,6 +37,7 @@ export function shiftPanel(profile: Profile): string {
       <button class="action primary" id="start-shift-ghost" type="button" autofocus>Play as the Ghost</button>
       <button class="action subtle" id="start-shift-switch" type="button">Play as the Switch</button>
       <button class="action subtle" id="start-shift-moth" type="button">Play as the Moth</button>
+      ${forgerUnlocked(profile) ? '<button class="action subtle" id="start-shift-forger" type="button">Play as the Forger</button>' : ''}
       ${back}
     </div>`;
 }
@@ -58,6 +59,7 @@ export function tourPanel(profile: Profile): string {
         <li><button type="button" data-tour="ghost" autofocus><span><strong>The Ghost</strong><small>Clockwork Decoy</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
         <li><button type="button" data-tour="switch"><span><strong>The Switch</strong><small>Pulse Key</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>
         <li><button type="button" data-tour="moth"><span><strong>The Moth</strong><small>Softstep</small></span><i class="operative-marker moth-marker" aria-hidden="true"></i></button></li>
+        ${forgerUnlocked(profile) ? '<li><button type="button" data-tour="forger"><span><strong>The Forger</strong><small>Replica</small></span><i class="operative-marker forger-marker" aria-hidden="true"></i></button></li>' : ''}
       </ul>` :
       `<p class="tour-loadout">Secure all three relics to unlock the tour.</p><ul class="tour-keys">${TOUR_KEYS.map(({ site, relic }) => {
         const secured = Boolean(profile.collection[relic.name]);

@@ -97,3 +97,9 @@ The service worker waits for the player to choose Update game in the field guide
 The Helix Bank boss is a fixed Contract Board room with a 28-turn limit and six points of alarm. Cutting Relay 1 spends a turn and immediately switches the electronic forecast to the lockdown pattern. Relay 2 works only after Relay 1. Cutting it switches off all electronics and makes the core collectible. The guard follows the same patrol throughout. Gear shows the expected alarm consequence before a relay is cut.
 
 The save preserves the current phase along with the turn and carried loot. A clean route takes 22 turns. The first extraction adds the core to the Helix Bank collection and pays the haul. Replays improve the contract record.
+
+## The Forger
+
+Perfect Copy introduces Replica with a guard stationed on the prime target and a second independent patrol. The player must get next to the mask, perform the swap, then extract with both relics and zero alarm. A clean route exists in 18 turns. The first successful extraction recruits the Forger through the existing contract record.
+
+Replica replaces the Decoy in the Forger’s regular kit. It spends a turn and one charge, leaves the player in place, and collects only the adjacent prime target. A closed shutter or sealed core prevents the swap. The copy marker is saved for the current floor. Descent preserves charges and clears the marker for the next layout.

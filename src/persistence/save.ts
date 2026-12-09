@@ -1,7 +1,7 @@
 import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine';
 import { rooms } from '../content/rooms';
 import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts';
-import { SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
+import { OPERATIVES, SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
 
 const KEY = 'midnight:imperial-museum';
 export type Settings = { sound: boolean; music: boolean; motion: boolean; musicVolume: number; effectsVolume: number };
@@ -44,9 +44,12 @@ function validState(state: GameState | undefined, room: Room, expedition = false
   if (room.core && state.carried && state.coreStage !== 2) return false;
   if (state.mirrorsTurned !== undefined && (!room.mirrors?.length
     || !integer(state.mirrorsTurned, 0, 2 ** room.mirrors.length - 1))) return false;
+  if (state.replicaTile !== undefined && (!expedition || state.kit?.charges.replica !== 0 || state.turn === 0
+    || !room.treasures.some((item, index) => item.target && item.tile === state.replicaTile
+      && (state.carried & (1 << index))))) return false;
   if (!expedition) return !state.kit;
   const kit = state.kit;
-  return !!kit && GADGETS.every(gadget => integer(kit.charges?.[gadget] ?? (gadget === 'jam' || gadget === 'softstep' ? 0 : undefined), 0, MAX_CHARGES))
+  return !!kit && GADGETS.every(gadget => integer(kit.charges?.[gadget] ?? (gadget === 'jam' || gadget === 'softstep' || gadget === 'replica' ? 0 : undefined), 0, MAX_CHARGES))
     && integer(kit.smoke, 0, 2) && integer(kit.jam ?? 0, 0, 2) && integer(kit.softstep ?? 0, 0, 2) && integer(kit.delay, 0, Math.min(state.turn, MAX_CHARGES))
     && typeof kit.turned === 'boolean' && (!kit.turned || kit.delay > 0);
 }
@@ -64,7 +67,7 @@ function validEscrow(escrow: Haul | undefined, floors: number): boolean {
 
 function validExpedition(run: Expedition | undefined): run is Expedition {
   if (!run || (run.site !== undefined && !SITES.includes(run.site))
-    || (run.operative !== undefined && run.operative !== 'ghost' && run.operative !== 'switch' && run.operative !== 'moth')
+    || (run.operative !== undefined && !OPERATIVES.includes(run.operative))
     || !integer(run.seed, 0, 0xffffffff) || !integer(run.floor, 0, floorsFor(run.site) - 1)
     || !Array.isArray(run.masks)) return false;
 
@@ -77,6 +80,7 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
   })) return false;
 
   if (!validState(run.state, roomForFloor(run.seed, run.floor, run.site), true)) return false;
+  if (run.operative !== 'forger' && (run.state.kit?.charges.replica || run.state.replicaTile !== undefined)) return false;
   if (run.site === 'tour') {
     if (!integer(run.tourTurns, run.floor, run.floor ? Number.MAX_SAFE_INTEGER - run.state.turn : 0)) return false;
   } else if (run.tourTurns !== undefined) return false;

@@ -60,6 +60,7 @@ body[data-site='palace'] {
 .operative-marker { width: 14px; height: 14px; border: 1px solid #a9f3e5; transform: rotate(45deg); }
 .switch-marker { border-color: #9bccff; background: #25375c; border-radius: 35% 12%; }
 .moth-marker { border-color: #e6caee; background: #3e284b; border-radius: 50% 20%; }
+.forger-marker { border: 3px double #ffe2aa; background: #49304b; border-radius: 50% 50% 5% 50%; }
 .security-guide { margin-top: 12px; }
 button, input { font: inherit; }
 button {

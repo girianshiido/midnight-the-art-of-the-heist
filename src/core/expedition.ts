@@ -11,13 +11,18 @@ import {
 
 export const FLOOR_COUNT = 3;
 export const MAX_CHARGES = 1;
-export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, TRIALS['argus-core'].room].flatMap(room => room.treasures);
+export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, TRIALS['argus-core'].room,
+  TRIALS['perfect-copy'].room].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
 export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'night-shift', ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
 export type DailySite = 'daily' | 'daily-circuit';
-export type Operative = 'ghost' | 'switch' | 'moth';
+export const OPERATIVES = ['ghost', 'switch', 'moth', 'forger'] as const;
+export type Operative = typeof OPERATIVES[number];
+export const operativeNames: Record<Operative, string> = {
+  ghost: 'The Ghost', switch: 'The Switch', moth: 'The Moth', forger: 'The Forger',
+};
 export type Haul = { value: number; relics: Record<string, number> };
 export type ShiftService = 'alarm' | Gadget;
 export type ShiftRecord = { floors: number; loot: number };
@@ -42,7 +47,8 @@ export function endlessSite(site?: Site): boolean {
 }
 
 export function operativeLoadout(operative: Operative = 'ghost'): readonly Gadget[] {
-  const specialty = operative === 'moth' ? 'softstep' : operative === 'switch' ? 'jam' : 'decoy';
+  const specialties: Record<Operative, Gadget> = { ghost: 'decoy', switch: 'jam', moth: 'softstep', forger: 'replica' };
+  const specialty = specialties[operative];
   return GADGETS.filter(gadget => gadget === 'smoke' || gadget === 'blink' || gadget === specialty);
 }
 
@@ -65,6 +71,10 @@ export const TOUR_ROUTE: readonly {
 
 export function lastCallUnlocked(profile: Profile): boolean {
   return (profile.collection[casino[2].treasures[0].name] ?? 0) > 0;
+}
+
+export function forgerUnlocked(profile: Profile): boolean {
+  return Boolean(profile.trialBests?.['perfect-copy']);
 }
 
 export function tourUnlocked(profile: Profile): boolean {
@@ -338,12 +348,13 @@ export function expeditionLoadout(site?: Site, operative?: Operative): readonly 
 }
 
 function newExpedition(seed: number, site: Site, operative: Operative): Expedition {
-  if (isTrial(site)) operative = site === 'silent-library' ? 'moth' : 'ghost';
+  if (isTrial(site)) operative = site === 'perfect-copy' ? 'forger' : site === 'silent-library' ? 'moth' : 'ghost';
   const loadout = expeditionLoadout(site, operative);
   const charges = {
     smoke: Number(loadout.includes('smoke')), blink: Number(loadout.includes('blink')),
     decoy: Number(loadout.includes('decoy')), jam: Number(loadout.includes('jam')),
     softstep: Number(loadout.includes('softstep')),
+    ...(loadout.includes('replica') ? { replica: 1 } : {}),
   };
   const state = startRoom(roomForFloor(seed, 0, site));
   state.kit = { charges, smoke: 0, jam: 0, softstep: 0, delay: 0, turned: false };

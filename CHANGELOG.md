@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 — Perfect Copy
+
+- Perfect Copy is a two-relic Imperial Museum contract that recruits the Forger on first extraction.
+- The Forger’s Replica swaps the prime target from an adjacent tile. The copy stays visible, the alarm rules still apply, and the charge carries between floors.
+
 ## 0.16.0 — ARGUS Core
 
 - The first security boss is on the Contract Board. Cut two relays in order, adapt to the lockdown, and escape with the core in 28 turns. The phase and current turn survive a reload.

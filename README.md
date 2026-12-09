@@ -81,6 +81,9 @@ Find fixed, single-room trials in the Hideout. Bring every relic to the exit.
 - **Crossed Watches** pairs two independent patrols in the Crown Chamber. Take all three relics with zero alarm. Your single Decoy changes the copper patrol alone.
 - **Double Reflection** adds a second guard to the ballroom. Time your Smoke Veil and turn the mirror to clear the laser without raising the alarm.
 - **ARGUS Core** is the Helix Bank security boss. Reach each numbered relay in order and cut it from **Gear**. The first puts the vault into lockdown with a new camera and laser pattern. The second shuts down the electronics and unseals the core. The guard keeps moving. Extract within 28 turns to secure the core.
+- **Perfect Copy** places a guard directly on the Ivory Mask. Use **Gear → Replica** from an adjacent tile, take the Gilded Seal and escape unseen. The first extraction recruits the Forger for regular expeditions, the Grand Tour and Night Shift.
+
+The Forger carries one **Replica** charge alongside Smoke Veil and Blink. A swap takes one turn, leaves a copy in the display, and keeps you on your current tile. Closed shutters block the swap. Guards and electronic security still resolve that turn.
 
 The first extraction from each contract banks the haul. Replays improve the board record by lowering alarm first, then reducing the number of turns.
 

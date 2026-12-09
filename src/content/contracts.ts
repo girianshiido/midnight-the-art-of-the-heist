@@ -3,7 +3,7 @@ import { palace } from './palace.ts';
 import { rooms } from './rooms.ts';
 import type { Gadget, Room } from '../core/engine.ts';
 
-export const TRIAL_SITES = ['quick-change', 'silent-library', 'prism-lock', 'crossed-watches', 'double-reflection', 'argus-core'] as const;
+export const TRIAL_SITES = ['quick-change', 'silent-library', 'prism-lock', 'crossed-watches', 'double-reflection', 'argus-core', 'perfect-copy'] as const;
 export type TrialSite = typeof TRIAL_SITES[number];
 
 type Trial = { location: string; room: Room; gadget?: Gadget };
@@ -56,6 +56,23 @@ export const TRIALS: Record<TrialSite, Trial> = {
           { kind: 'camera', tile: 9, range: 3, scan: ['south', 'west', 'south', null] }],
       },
       treasures: [{ tile: 2, kind: 'idol', name: 'The ARGUS Core', target: true, value: 4200 }],
+    },
+  },
+  'perfect-copy': {
+    location: 'Imperial Museum', gadget: 'replica',
+    room: {
+      id: 'perfect-copy', name: 'Perfect Copy', wing: 'Ivory gallery', par: 18, alarmLimit: 2, allLoot: true,
+      briefing: 'Use Replica from beside the guarded mask. Take the second relic and escape unseen to recruit the Forger.',
+      start: 20, exit: 24, walls: [6, 8, 18],
+      patrol: [
+        { tile: 12, facing: 'north' }, { tile: 12, facing: 'east' }, { tile: 12, facing: 'south' }, { tile: 12, facing: 'west' },
+      ],
+      extraPatrols: [[{ tile: 9, facing: 'north' }, { tile: 4, facing: 'east' }, { tile: 9, facing: 'west' },
+        { tile: 14, facing: 'south' }, { tile: 19, facing: 'west' }, { tile: 14, facing: 'north' }]],
+      treasures: [
+        { tile: 12, kind: 'mask', name: 'The Ivory Mask', target: true, value: 2600 },
+        { tile: 3, kind: 'ruby', name: 'The Gilded Seal', value: 550 },
+      ],
     },
   },
 };

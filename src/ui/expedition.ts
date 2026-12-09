@@ -1,5 +1,5 @@
-import { ALARM_LIMIT, mirrorSlash, nextGuard, relayTile, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, expeditionLoadout, floorLabel, isDaily, lastCallUnlocked, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
+import { ALARM_LIMIT, mirrorSlash, nextGuard, relayTile, replicaTarget, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
+import { MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, expeditionLoadout, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, operativeNames, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
 import { manor } from '../content/manor';
@@ -16,11 +16,17 @@ export const gear: Record<Gadget, { title: string; detail: string }> = {
   blink: { title: 'Blink', detail: 'Leap two tiles in a straight line. The guard checks your landing tile.' },
   jam: { title: 'Pulse Key', detail: 'Black out cameras and lasers now and through your next action. Guards keep moving.' },
   softstep: { title: 'Softstep', detail: 'Spend a turn to silence creaking boards on your next two moves. The guard keeps patrolling.' },
+  replica: { title: 'Replica', detail: 'Swap the prime target for a copy from an adjacent tile. You stay in place while the guard moves.' },
 };
+
+function forgerOption(profile: Profile): string {
+  return forgerUnlocked(profile) ? `<li><button type="button" id="choose-forger"><span><strong>The Forger</strong>
+    <small>Replica, Smoke Veil, and Blink. Swap a target from the next tile.</small></span><i class="operative-marker forger-marker" aria-hidden="true"></i></button></li>` : '';
+}
 
 export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): string {
   const count = Object.keys(profile.collection).length;
-  return `<p class="eyebrow">${run?.operative === 'moth' ? 'The Moth' : run?.operative === 'switch' ? 'The Switch' : 'The Ghost'}</p><h2 id="dialog-title">The Hideout</h2>
+  return `<p class="eyebrow">${operativeNames[run?.operative ?? 'ghost']}</p><h2 id="dialog-title">The Hideout</h2>
     ${notice ? `<p class="hideout-notice" role="status">${notice}</p>` : ''}
     <div class="heist-stats">
       <div><span class="field-label">Secured loot</span><strong>${number.format(profile.bank)}</strong></div>
@@ -31,6 +37,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
     <p>${run ? `${isDaily(run.site) ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
+      ${!run && forgerUnlocked(profile) ? '<button class="action subtle" id="choose-forger" type="button">Museum as the Forger</button>' : ''}
       ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-palace" type="button">Palace of Masks</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-trials" type="button">Contract Board</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
@@ -43,16 +50,16 @@ export function helixPanel(profile: Profile): string {
   return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Helix Bank</h2>
     <p>Read the camera sweeps and laser pulses. The final vault belongs to ARGUS.</p>
     <ul class="gear-list"><li><button type="button" id="choose-switch" autofocus><span><strong>The Switch</strong><small>Pulse Key, Smoke Veil, and Blink. Use the blackout to cross an electronic barrier.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>
-    <li><button type="button" id="choose-ghost"><span><strong>The Ghost</strong><small>Clockwork Decoy, Smoke Veil, and Blink. Redirect the guard on a risky turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li></ul>
+    <li><button type="button" id="choose-ghost"><span><strong>The Ghost</strong><small>Clockwork Decoy, Smoke Veil, and Blink. Redirect the guard on a risky turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
     ${profile.helixClears ? `<p class="hideout-notice">ARGUS vault extractions: ${profile.helixClears}.</p>` : ''}
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
-export function manorPanel(): string {
+export function manorPanel(profile: Profile): string {
   return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Blackwood Manor</h2>
     <p>Slip through the shadows and listen for creaking parquet. The steward is guarding the Blackwood Testament.</p>
     <ul class="gear-list"><li><button type="button" id="choose-moth" autofocus><span><strong>The Moth</strong><small>Softstep, Smoke Veil, and Blink. Cross creaking boards in silence.</small></span><i class="operative-marker moth-marker" aria-hidden="true"></i></button></li>
-    <li><button type="button" id="choose-manor-ghost"><span><strong>The Ghost</strong><small>Clockwork Decoy, Smoke Veil, and Blink. Redirect the steward on a risky turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li></ul>
+    <li><button type="button" id="choose-manor-ghost"><span><strong>The Ghost</strong><small>Clockwork Decoy, Smoke Veil, and Blink. Redirect the steward on a risky turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
@@ -61,7 +68,7 @@ export function casinoPanel(profile: Profile): string {
   return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Royal Casino</h2>
     <p>Time your crossings through brass shutters. Closing them cuts off sight as well as movement. A camera watches the House Vault.</p>
     <ul class="gear-list"><li><button type="button" id="choose-casino-ghost" autofocus><span><strong>The Ghost</strong><small>Use the Clockwork Decoy to hold the guard for a turn.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
-    <li><button type="button" id="choose-casino-switch"><span><strong>The Switch</strong><small>Use the Pulse Key to disable the vault camera.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li></ul>
+    <li><button type="button" id="choose-casino-switch"><span><strong>The Switch</strong><small>Use the Pulse Key to disable the vault camera.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
     ${unlocked ? '' : '<p class="security-guide">Secure The Night Dividend to unlock Last Call.</p>'}
     <div class="dialog-actions">
       ${unlocked ? '<button class="action subtle" id="select-last-call" type="button">Last Call</button>' : ''}
@@ -69,11 +76,11 @@ export function casinoPanel(profile: Profile): string {
     </div>`;
 }
 
-export function palacePanel(): string {
+export function palacePanel(profile: Profile): string {
   return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Palace of Masks</h2>
     <p>Mirrors turn sightlines around corners. Rotate them from an adjacent tile to change the guard’s view, the camera sweep, or the ballroom’s laser.</p>
     <ul class="gear-list"><li><button type="button" id="choose-palace-ghost" autofocus><span><strong>The Ghost</strong><small>Hold the guard in place with the Clockwork Decoy.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
-    <li><button type="button" id="choose-palace-switch"><span><strong>The Switch</strong><small>Black out cameras and the laser with the Pulse Key.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li></ul>
+    <li><button type="button" id="choose-palace-switch"><span><strong>The Switch</strong><small>Black out cameras and the laser with the Pulse Key.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
@@ -110,7 +117,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: rooms, label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;
@@ -158,9 +165,12 @@ export function gearPanel(room: Room, run: Expedition): string {
     ${relayReady ? '<li><button type="button" data-gadget="relay"><span><strong>Cut the relay</strong><small>Spend a turn to silence cameras and lasers for the rest of this floor.</small></span></button></li>' : ''}
     ${expeditionLoadout(run.site, run.operative).map(gadget => {
       const charge = state.kit?.charges[gadget] ?? 0;
-      const detail = gadget === 'decoy' ? `${gear[gadget].detail} The ${room.extraPatrols?.length ? 'copper guard' : 'guard'} will face ${decoyStep.facing}.` : gear[gadget].detail;
+      const replica = gadget === 'replica' ? replicaTarget(room, state) : undefined;
+      const detail = gadget === 'decoy' ? `${gear[gadget].detail} The ${room.extraPatrols?.length ? 'copper guard' : 'guard'} will face ${decoyStep.facing}.`
+        : replica ? `Swap ${replica.name} at ${tileName(replica.tile)}. ${gear.replica.detail}` : gear[gadget].detail;
       const restriction = gadget === 'jam' && (!room.security?.length || state.relayOff) ? 'No devices'
-        : gadget === 'softstep' && !room.creaks?.length ? 'No creaking boards' : '';
+        : gadget === 'softstep' && !room.creaks?.length ? 'No creaking boards'
+        : gadget === 'replica' && !replica ? 'Out of reach' : '';
       return `<li><button type="button" data-gadget="${gadget}" ${charge && !restriction ? '' : 'disabled'}>
         <span><strong>${gear[gadget].title}</strong><small>${detail}</small></span><span class="gear-charge">${!charge ? 'Spent' : restriction || '1 charge'}</span>
       </button></li>`;

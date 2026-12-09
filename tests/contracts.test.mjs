@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TRIALS, TRIAL_SITES } from '../src/content/contracts.ts';
-import { electronicSight, guardsAt, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
-import { canDescend, roomForFloor, secureExpedition, startExpedition } from '../src/core/expedition.ts';
+import { electronicSight, guardsAt, hasTarget, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
+import { canDescend, forgerUnlocked, roomForFloor, secureExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 test('each contract has a clean route that uses its intended mechanic and no unintended gadget', () => {
-  const mechanics = ['blink', 'softstep', 'mirror', 'decoy', 'smoke', 'relay'];
+  const mechanics = ['blink', 'softstep', 'mirror', 'decoy', 'smoke', 'relay', 'replica'];
   for (const [index, site] of TRIAL_SITES.entries()) {
     const { room, gadget } = TRIALS[site];
     const start = startExpedition(14, site);
@@ -23,6 +23,40 @@ test('each contract has a clean route that uses its intended mechanic and no uni
   assert.equal(cleanRoute(TRIALS['double-reflection'].room), undefined);
 });
 
+test('Replica takes one turn from an adjacent tile and leaves the guard in play', () => {
+  const { room } = TRIALS['perfect-copy'];
+  const run = startExpedition(14, 'perfect-copy');
+  const swap = { type: 'replica' };
+  assert.equal(takeTurn(room, run.state, swap).state, run.state);
+  const adjacent = { ...run.state, player: 11, turn: 4 };
+  const closed = { ...room, shutters: [{ between: [11, 12], open: [false, true, false] }] };
+  assert.equal(takeTurn(closed, adjacent, swap).state, adjacent);
+  const { state, events } = takeTurn(room, adjacent, swap);
+  assert.equal(state.player, adjacent.player);
+  assert.equal(state.turn, adjacent.turn + 1);
+  assert.equal(state.kit.charges.replica, 0);
+  assert.equal(state.replicaTile, 12);
+  assert.ok(events.some(event => event.type === 'loot' && event.treasure.name === 'The Ivory Mask'));
+  assert.equal(hasTarget(room, state), false, 'the second relic is still required');
+  const spotted = takeTurn(room, { ...adjacent, turn: 2 }, swap).state;
+  assert.equal(spotted.status, 'captured', 'the guard can still see the Forger');
+});
+
+test('the first complete Perfect Copy extraction unlocks the Forger and pays once', () => {
+  const run = startExpedition(14, 'perfect-copy');
+  const { room } = TRIALS['perfect-copy'];
+  const route = cleanRoute(room, true, run.state);
+  assert.ok(route?.some(action => action.type === 'replica'));
+  const state = route.reduce((prior, action) => takeTurn(room, prior, action).state, run.state);
+  const empty = { bank: 0, collection: {}, escapes: 0 };
+  const unlocked = secureExpedition(empty, { ...run, state });
+  assert.equal(forgerUnlocked(empty), false);
+  assert.equal(forgerUnlocked(unlocked), true);
+  assert.deepEqual(unlocked.trialBests['perfect-copy'], { turns: route.length, alarm: 0 });
+  assert.equal(unlocked.collection['The Ivory Mask'], 1);
+  assert.equal(secureExpedition(unlocked, { ...run, state }).bank, unlocked.bank);
+  assert.equal(startExpedition(14, 'museum', 'forger').state.kit.charges.replica, 1);
+});
 test('ARGUS relays must be cut in order and the lockdown uses its own security cycle', () => {
   const { room } = TRIALS['argus-core'];
   const initial = startRoom(room);

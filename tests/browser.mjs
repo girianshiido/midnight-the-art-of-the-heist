@@ -283,13 +283,14 @@ async function playRoute(page, entry, touch = false, onChange = undefined, route
   let player = entry.start;
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
-    else if (['blink', 'softstep', 'decoy', 'smoke'].includes(action.type)) {
+    else if (['blink', 'softstep', 'decoy', 'smoke', 'replica'].includes(action.type)) {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-gadget="${action.type}"]`).tap();
       if (action.type === 'blink') {
         player = tileAt(player, action.direction, 2);
         await page.locator(`[data-tile="${player}"]`).tap();
       }
+      if (action.type === 'replica') await onChange?.();
     } else if (action.type === 'mirror') {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-mirror="${action.index}"]`).tap();
@@ -749,6 +750,7 @@ async function playTrialContracts(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
+    assert.equal(await button(page, 'Museum as the Forger').count(), 0);
     for (const id of TRIAL_SITES) {
       await button(page, 'Contract Board').tap();
       await page.locator(`[data-trial="${id}"]`).tap();
@@ -763,23 +765,39 @@ async function playTrialContracts(browser) {
         assert.equal(await page.locator('#tiles [aria-label*="silver guard facing"]').count(), 1);
       }
       const route = cleanRoute(room, true, active.state);
-      await playRoute(page, room, true, room.core ? async () => {
+      await playRoute(page, room, true, room.core || id === 'perfect-copy' ? async () => {
         const checkpoint = (await save(page)).expedition;
         await page.reload();
         await page.getByRole('button', { name: 'Gear', exact: true }).waitFor();
         assert.deepEqual((await save(page)).expedition, checkpoint);
-        assert.equal(await page.locator('#wing').textContent(), checkpoint.state.coreStage === 1 ? 'Lockdown' : 'Core offline');
+        if (room.core) {
+          assert.equal(await page.locator('#wing').textContent(), checkpoint.state.coreStage === 1 ? 'Lockdown' : 'Core offline');
+        } else {
+          assert.equal(checkpoint.state.replicaTile, 12);
+          assert.match(await page.locator('[data-tile="12"]').getAttribute('aria-label'), /replica in the display/);
+        }
       } : undefined, route);
       await button(page, 'Extract').tap();
       assert.deepEqual((await save(page)).profile.trialBests[id], { turns: route.length, alarm: 0 });
     }
     assert.equal((await save(page)).profile.collection['The ARGUS Core'], 1);
+    assert.equal((await save(page)).profile.collection['The Ivory Mask'], 1);
+    assert.ok(await button(page, 'Museum as the Forger').isVisible());
     await button(page, 'Contract Board').tap();
     assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
     await page.reload();
     await button(page, 'Hideout').tap();
     await button(page, 'Contract Board').tap();
     assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
+    await button(page, 'Back to Hideout').tap();
+    await button(page, 'Museum as the Forger').tap();
+    assert.equal((await save(page)).expedition.operative, 'forger');
+    await button(page, 'Gear').tap();
+    assert.equal(await page.locator('[data-gadget="replica"]').isEnabled(), false);
+    assert.match(await page.locator('[data-gadget="replica"]').textContent(), /Out of reach/);
+    await page.reload();
+    await button(page, 'Gear').waitFor();
+    assert.equal((await save(page)).expedition.operative, 'forger');
     console.log('All Contract Board clears, gadget restrictions and persisted scores verified.');
   } finally { await context.close(); }
 }

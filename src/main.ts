@@ -1,12 +1,12 @@
 import './ui/style.css';
 import { version } from '../package.json';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, relayTile, securityDevices, shutterOpen, startRoom, takeTurn, tileName, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, relayTile, replicaTarget, securityDevices, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { isTrial, TRIAL_SITES } from './content/contracts';
-import { canDescend, dailyBest, dayKey, descend, floorLabel, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
+import { OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
 import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel, trialPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
@@ -152,6 +152,7 @@ function setRoom(index: number, resume = false) {
 }
 
 function floorPrompt(site?: Site): string {
+  if (site === 'perfect-copy') return 'Reach a tile beside the mask. Read the patrol before using Replica.';
   if (site === 'argus-core') return 'Reach Relay 1. Its console is available in Gear.';
   if (site === 'quick-change') return 'All three relics. One Blink. Eighteen turns.';
   if (site === 'silent-library') return 'Save Softstep for the passage to the cache.';
@@ -173,7 +174,8 @@ function floorPrompt(site?: Site): string {
 
 function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost', day = dayKey()) {
   if (!save.expedition && ((site === 'tour' && !tourUnlocked(save.profile))
-    || (site === 'last-call' && !lastCallUnlocked(save.profile)))) return;
+    || (site === 'last-call' && !lastCallUnlocked(save.profile))
+    || (operative === 'forger' && !forgerUnlocked(save.profile)))) return;
   const run = save.expedition ?? (isDaily(site)
     ? startDailyExpedition(day, site)
     : startExpedition(crypto.getRandomValues(new Uint32Array(1))[0], site, operative));
@@ -288,6 +290,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
     if (state.player === tile) labels.push('your position');
     if (room.exit === tile) labels.push(ready ? 'exit open' : 'exit locked');
     if (treasure) labels.push(treasure.name, room.core && stage < 2 ? 'sealed' : room.allLoot ? 'required relic' : treasure.target ? 'prime target' : 'bonus treasure');
+    if (state.replicaTile === tile) labels.push('replica in the display');
     for (const [index, guard] of guards.entries()) {
       const label = guards.length === 1 ? 'guard' : index === 0 ? 'copper guard' : 'silver guard';
       if (guard.tile === tile) labels.push(`${label} facing ${guard.facing}`);
@@ -344,6 +347,8 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (events.some(event => event.type === 'camera')) return 'Camera spotted you. Alarm increased by two.';
   if (events.some(event => event.type === 'seen')) return 'Spotted. Alarm increased by two.';
   if (events.some(event => event.type === 'creak')) return 'Creaking boards. Alarm increased by two.';
+  if (action.type === 'replica') return hasTarget(room, state) ? 'Replica placed. The exit is open.'
+    : 'Replica placed. The original is in your bag.';
   if (events.some(event => event.type === 'opened')) return room.allLoot ? 'All relics recovered. The exit is open.' : 'Prime target taken. The exit is open.';
   if (events.some(event => event.type === 'locked')) return room.core && state.coreStage !== 2 ? 'Cut both relays and take the core before leaving.'
     : room.allLoot ? 'The exit opens once every relic is in your bag.' : 'The exit opens once you have the prime target.';
@@ -361,6 +366,7 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (action.type === 'relay') return room.core && state.coreStage === 1 ? 'Lockdown. Read the new beams and reach Relay 2.'
     : 'Relay cut. Cameras and lasers are offline on this floor.';
   if (state.player === relayTile(room, state)) return 'Relay within reach. Open Gear to cut the circuit.';
+  if (replicaTarget(room, state)) return 'Target within reach. Open Gear to swap it for a replica.';
   if ((state.kit?.smoke ?? 0) > 0) return 'Smoke covered that action. The veil has lifted.';
   if (action.type === 'blink') return 'Blink landed. Read the next patrol step.';
   if (room.mirrors?.some((_, index) => destination(room, state, { type: 'mirror', index }) !== undefined)) {
@@ -414,6 +420,7 @@ function showResult() {
       const value = secured.bank - save.profile.bank;
       const openedLastCall = !lastCallUnlocked(save.profile) && lastCallUnlocked(secured);
       const openedTour = !tourUnlocked(save.profile) && tourUnlocked(secured);
+      const recruitedForger = !forgerUnlocked(save.profile) && forgerUnlocked(secured);
       const note = isDaily(run.site) && run.day
         ? `Extracted in ${state.turn} turns. Best for ${run.day}: ${dailyBest(secured, run.day, run.site)} turns.`
         : run.site === 'tour' && !next
@@ -424,7 +431,8 @@ function showResult() {
         : isDaily(run.site) && value > 0 ? `${note} ${number.format(value)} loot secured.` : note;
       save.profile = secured;
       finishExpedition(proceeds + (openedTour ? ' The Grand Tour is now open.' : '')
-        + (openedLastCall ? ' Last Call is now open at Royal Casino.' : ''));
+        + (openedLastCall ? ' Last Call is now open at Royal Casino.' : '')
+        + (recruitedForger ? ' The Forger has joined your crew.' : ''));
     });
     element('end-expedition')?.addEventListener('click', () => finishExpedition('You escaped custody. Your secured haul is intact.'));
     return;
@@ -493,33 +501,41 @@ function roomSelect() {
   });
 }
 
+function bindForger(site: Site) {
+  element('choose-forger')?.addEventListener('click', () => enterExpedition(site, 'forger'));
+}
+
 function showHideout(notice = '') {
   window.clearTimeout(resultTimer);
   showDialog(hideoutPanel(save.profile, save.expedition, notice), true);
   element('start-expedition').addEventListener('click', () => enterExpedition());
+  bindForger('museum');
   element('select-helix')?.addEventListener('click', () => {
     showDialog(helixPanel(save.profile));
     element('choose-switch').addEventListener('click', () => enterExpedition('helix', 'switch'));
     element('choose-ghost').addEventListener('click', () => enterExpedition('helix'));
+    bindForger('helix');
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-manor')?.addEventListener('click', () => {
-    showDialog(manorPanel());
+    showDialog(manorPanel(save.profile));
     element('choose-moth').addEventListener('click', () => enterExpedition('manor', 'moth'));
     element('choose-manor-ghost').addEventListener('click', () => enterExpedition('manor'));
+    bindForger('manor');
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-tour')?.addEventListener('click', () => {
     showDialog(tourPanel(save.profile), true);
-    for (const operative of ['ghost', 'switch', 'moth'] as const) {
+    for (const operative of OPERATIVES) {
       dialogContent.querySelector(`[data-tour="${operative}"]`)?.addEventListener('click', () => enterExpedition('tour', operative));
     }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-palace')?.addEventListener('click', () => {
-    showDialog(palacePanel());
+    showDialog(palacePanel(save.profile));
     element('choose-palace-ghost').addEventListener('click', () => enterExpedition('palace'));
     element('choose-palace-switch').addEventListener('click', () => enterExpedition('palace', 'switch'));
+    bindForger('palace');
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-casino')?.addEventListener('click', showCasino);
@@ -538,8 +554,8 @@ function showHideout(notice = '') {
   element('select-daily')?.addEventListener('click', showDaily);
   element('select-shift')?.addEventListener('click', () => {
     showDialog(shiftPanel(save.profile), true);
-    for (const operative of ['ghost', 'switch', 'moth'] as const) {
-      element(`start-shift-${operative}`).addEventListener('click', () => enterExpedition('night-shift', operative));
+    for (const operative of OPERATIVES) {
+      element(`start-shift-${operative}`)?.addEventListener('click', () => enterExpedition('night-shift', operative));
     }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
@@ -573,6 +589,7 @@ function showCasino() {
   showDialog(casinoPanel(save.profile));
   element('choose-casino-ghost').addEventListener('click', () => enterExpedition('casino'));
   element('choose-casino-switch').addEventListener('click', () => enterExpedition('casino', 'switch'));
+  bindForger('casino');
   element('select-last-call')?.addEventListener('click', () => {
     showDialog(lastCallPanel(save.profile));
     element('start-last-call').addEventListener('click', () => enterExpedition('last-call'));
@@ -616,7 +633,7 @@ function toggleGear() {
     return;
   }
   showDialog(gearPanel(room, run));
-  for (const type of ['smoke', 'decoy', 'jam', 'softstep', 'relay', 'passage'] as const) {
+  for (const type of ['smoke', 'decoy', 'jam', 'softstep', 'replica', 'relay', 'passage'] as const) {
     dialogContent.querySelector<HTMLButtonElement>(`[data-gadget="${type}"]`)?.addEventListener('click', () => {
       dialog.close();
       lockedUntil = 0;
