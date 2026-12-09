@@ -242,7 +242,15 @@ h1 {
 .alarm-value { font-size: 11px; color: var(--ivory); font-variant-numeric: tabular-nums; min-width: 29px; text-align: right; }
 .signal { min-height: 1.45em; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .signal.warning { color: var(--coral); }
-.actions { display: grid; grid-template-columns: 1fr 1.72fr 1fr; gap: 8px; }
+.actions {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1.5fr) minmax(max-content, 1fr);
+  gap: 8px;
+  container-type: inline-size;
+}
+@container (max-width: 290px) {
+  .actions .action { flex-direction: column; gap: 2px; padding-block: 4px; }
+}
 .action {
   display: inline-flex;
   min-height: 44px;

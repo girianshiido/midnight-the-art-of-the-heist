@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — Compact controls
+
+- The play controls keep their complete labels inside the buttons on short portrait screens. The compact layout puts each icon above its text.
+
 ## 0.7.0 — Royal Casino
 
 - Three seeded casino floors add brass shutters that govern crossing and sight on the next turn. The House Vault combines timed openings with a camera sweep.

@@ -59,6 +59,15 @@ async function layout(browser, engine) {
           controlBottom: Math.ceil(actions.bottom),
           tileSize: Math.floor(board.width),
           waitHeight: Math.floor(wait.height),
+          clippedControls: Array.from(document.querySelectorAll('.actions button')).flatMap(button => {
+            const box = button.getBoundingClientRect();
+            const content = document.createRange();
+            content.selectNodeContents(button.lastElementChild);
+            const label = content.getBoundingClientRect();
+            const icon = button.firstElementChild.getBoundingClientRect();
+            return [label, icon].some(part => part.left < box.left + 1 || part.right > box.right - 1
+              || part.top < box.top || part.bottom > box.bottom) ? [button.textContent] : [];
+          }),
           ink: document.querySelector('canvas').getContext('2d').getImageData(20, 20, 1, 1).data[3],
         };
       });
@@ -67,6 +76,7 @@ async function layout(browser, engine) {
       assert.equal(measurements.scrollWidth, width, description + ' horizontal overflow');
       assert.ok(measurements.controlBottom <= height, description + ' controls overflow: ' + measurements.controlBottom);
       assert.ok(measurements.tileSize >= 44 && measurements.waitHeight >= 44, description + ' touch targets');
+      assert.deepEqual(measurements.clippedControls, [], description + ' icon and label fit inside every play button');
       assert.equal(measurements.ink, 255, description + ' canvas rendered');
       if (process.env.MIDNIGHT_SCREENSHOTS && ([320, 375, 1440].includes(width) && height !== 550)) {
         await page.screenshot({ path: `${process.env.MIDNIGHT_SCREENSHOTS}/${engine}-${width}.png` });
