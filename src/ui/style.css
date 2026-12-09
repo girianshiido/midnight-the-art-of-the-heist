@@ -409,10 +409,10 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
   .turn-panel { padding-top: 6px; }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 430px) {
   .masthead:has(.app-tool:not([hidden])) .brand { gap: 7px; }
   .masthead:has(.app-tool:not([hidden])) .brand-mark { width: 21px; height: 21px; margin-inline: 5px 1px; }
-  .masthead:has(.app-tool:not([hidden])) .wordmark { font-size: 19px; letter-spacing: .1em; }
+  .masthead:has(.app-tool:not([hidden])) .wordmark { font-size: clamp(19px, 6vw, 26px); letter-spacing: .1em; }
   .masthead:has(.app-tool:not([hidden])) .tagline { font-size: 7px; letter-spacing: .12em; }
 }
 
