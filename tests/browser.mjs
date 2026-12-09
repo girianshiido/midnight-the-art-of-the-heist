@@ -909,6 +909,42 @@ async function playTitleAndAudio(browser) {
   } finally { await context.close(); }
 }
 
+async function playTutorial(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 550 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const saved = () => page.evaluate(() => localStorage.getItem('midnight:imperial-museum'));
+    await openHeist(page);
+    await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    const before = await saved();
+    await page.getByRole('button', { name: 'Title screen' }).tap();
+    await page.getByRole('button', { name: 'Tutorial', exact: true }).tap();
+    const panel = page.getByRole('dialog');
+    await panel.getByRole('heading', { name: 'Training Heist' }).waitFor();
+    const tile = name => panel.getByRole('button', { name });
+    await tile(/^B5, move here$/).tap();
+    await tile(/^C5, spotted here next turn, move here$/).tap();
+    await panel.getByText('Alarm 2 / 8', { exact: true }).waitFor();
+    await tile('Rewind').tap();
+    await panel.getByText('Alarm 0 / 8', { exact: true }).waitFor();
+    await tile('Wait a turn').tap();
+    for (const name of [/^C5, move here$/, /^D5, practice diamond, move here$/, /^E5, exit open, move here$/]) {
+      await tile(name).tap();
+    }
+    await panel.getByText('Training complete', { exact: true }).waitFor();
+    await tile('Done').tap();
+    assert.equal(await saved(), before, 'practice must not modify the active heist');
+    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
+    await panel.getByRole('button', { name: 'Play tutorial', exact: true }).tap();
+    await page.keyboard.press('ArrowRight');
+    await panel.getByText('Step 2 of 5', { exact: true }).waitFor();
+    console.log('Training Heist verifies sight, rewind, wait, loot, escape, keyboard and save isolation.');
+  } finally { await context.close(); }
+}
+
 async function playUpdate(browser) {
   const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 550 } });
   try {
@@ -972,6 +1008,7 @@ try {
     await playInstall(engine);
     await playNativeInstall(engine);
     await playTitleAndAudio(engine);
+    await playTutorial(engine);
     await playUpdate(engine);
   } finally { await engine.close(); }
 
@@ -987,6 +1024,7 @@ try {
       await playTrialContracts(engine);
       await playDailyPassage(engine);
       await playInstall(engine);
+      await playTutorial(engine);
     } finally { await engine.close(); }
   }
 } finally { await new Promise(resolveClose => server.close(resolveClose)); }

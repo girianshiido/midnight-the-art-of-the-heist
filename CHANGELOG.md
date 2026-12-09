@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 — Training Heist
+
+- Play a short practice heist from the title screen or field guide. Learn to read the guard’s next position, wait out a sightline, lift the target, and escape.
+- Crossing the watched tile shows the real alarm consequence, then lets you rewind that practice turn. The tutorial is separate from campaign and expedition progress.
+
 ## 0.14.0 — Title screen and soundtrack
 
 - The illustrated title screen offers **Play** or **Continue**, the **Hideout**, and the current build number.

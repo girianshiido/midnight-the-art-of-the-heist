@@ -6,6 +6,8 @@ A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Mano
 
 **Play** enters the Imperial Museum. **Continue** resumes the current heist, and **Hideout** opens expeditions and records. Select the wordmark during a heist to return to the title.
 
+Select **Tutorial** on the title screen or **Play tutorial** in the field guide to practise five turns in a separate gallery. Read the patrol, wait for a sightline to clear, take the diamond, and leave through the exit. A detection shows how the alarm works and offers a rewind for that step.
+
 Move to an orthogonally adjacent tile. Tap the board or use the arrow keys, WASD, or ZQSD. Select **Wait a turn** or press Space on the board to advance the patrol without moving. Every move and wait advances exactly one turn.
 
 Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Ending a turn on the guard’s tile ends the attempt. Each sighting adds two points to the eight-point alarm.

@@ -10,6 +10,7 @@ import { canDescend, dailyBest, dayKey, descend, floorLabel, isDaily, lastCallUn
 import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, palacePanel, trialPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
+import { createTutorial } from './ui/tutorial';
 import { playTurn, syncAudio } from './audio/score';
 import { load, persist, unlockIndex } from './persistence/save';
 import { watchInstall } from './persistence/install';
@@ -690,6 +691,17 @@ function showUpdateReady() {
   element('update-status').textContent = 'An update is ready. Your saved game will resume after it loads.';
 }
 
+let tutorial: ReturnType<typeof createTutorial> | undefined;
+function showTutorial() {
+  showDialog('<h2 id="dialog-title">Training Heist</h2><div id="tutorial"></div>');
+  tutorial ??= createTutorial(
+    () => dialog.close(),
+    (events, moved) => playTurn(events, save.settings.sound, moved),
+    () => save.settings.motion && !reduced.matches,
+  );
+  tutorial.start(element('tutorial'));
+}
+
 function guide() {
   showDialog(`<p class="eyebrow">The Ghost</p><h2 id="dialog-title">Field guide</h2>
     <ol class="guide">
@@ -707,6 +719,7 @@ function guide() {
       <label class="volume"><span>Music volume</span><input id="musicVolume" type="range" min="0" max="100" value="${save.settings.musicVolume}"><output for="musicVolume">${save.settings.musicVolume}%</output></label>
       <label class="volume"><span>Sound effects volume</span><input id="effectsVolume" type="range" min="0" max="100" value="${save.settings.effectsVolume}"><output for="effectsVolume">${save.settings.effectsVolume}%</output></label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
+      <button class="action subtle" id="guide-tutorial" type="button">Play tutorial</button>
       ${checkUpdate ? '<button class="action subtle" id="guide-updates" type="button">Check for updates</button>' : ''}
     </div>`);
   element<HTMLInputElement>('music').addEventListener('change', event => {
@@ -730,12 +743,14 @@ function guide() {
     });
   }
   document.getElementById('guide-updates')?.addEventListener('click', showUpdate);
+  element('guide-tutorial').addEventListener('click', showTutorial);
 }
 
 element('close').addEventListener('click', () => dialog.close());
 element('title-version').textContent = `v${version}`;
 titlePlay.addEventListener('click', resumeHeist);
 element('title-hideout').addEventListener('click', () => showHideout());
+element('title-tutorial').addEventListener('click', showTutorial);
 home.addEventListener('click', () => {
   window.clearTimeout(resultTimer);
   setScreen('title');
