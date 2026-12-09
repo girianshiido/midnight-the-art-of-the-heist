@@ -3,8 +3,8 @@ import type { Operative } from '../core/expedition';
 
 export type BoardFrame = {
   state: GameState;
-  guard: PatrolStep;
-  next: PatrolStep;
+  guards: readonly PatrolStep[];
+  next: readonly PatrolStep[];
   danger: readonly number[];
   moves: readonly number[];
   beams: { camera: readonly number[]; laser: readonly number[] };
@@ -338,13 +338,13 @@ function jewel(ctx: CanvasRenderingContext2D, x: number, y: number, kind: Treasu
   }
 }
 
-function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: PatrolStep['facing'], operative?: Operative) {
+function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: PatrolStep['facing'], operative?: Operative, silver = false) {
   const isSwitch = operative === 'switch';
   const isMoth = operative === 'moth';
   const isGuard = facing !== undefined;
-  const trim = isGuard ? '#f3a681' : isSwitch ? '#c1e3ff' : isMoth ? '#ead5f6' : '#a9f3e5';
-  const shadow = isGuard ? '#431f2c' : isSwitch ? '#211e48' : isMoth ? '#2b183b' : '#162d38';
-  const fabric = isGuard ? '#69434b' : isSwitch ? '#3d4479' : isMoth ? '#6d4a73' : '#304e5a';
+  const trim = isGuard ? (silver ? '#e2e8ee' : '#f3a681') : isSwitch ? '#c1e3ff' : isMoth ? '#ead5f6' : '#a9f3e5';
+  const shadow = isGuard ? (silver ? '#272c43' : '#431f2c') : isSwitch ? '#211e48' : isMoth ? '#2b183b' : '#162d38';
+  const fabric = isGuard ? (silver ? '#515c77' : '#69434b') : isSwitch ? '#3d4479' : isMoth ? '#6d4a73' : '#304e5a';
   oval(ctx, x, y + 24, 24, 10, '#0b1118bb');
   oval(ctx, x, y + 23, 20, 7, isGuard ? '#e878684b' : '#75f8e477');
   oval(ctx, x, y + 21, 17, 5, COLORS.ink);
@@ -370,6 +370,7 @@ function pawn(ctx: CanvasRenderingContext2D, x: number, y: number, facing?: Patr
     diamond(ctx, x, y + 34, 3.8, trim);
   } else {
     diamond(ctx, x + 6, y + 4, 3.4, trim);
+    if (silver) diamond(ctx, x - 6, y + 4, 3.4, trim);
     arrow(ctx, x, y, facing, 37, trim, 8);
   }
 }
@@ -484,7 +485,7 @@ export class Board {
       }
 
       for (const tile of frame.moves) {
-        if (!frame.blinking && (tile === frame.next.tile || frame.danger.includes(tile)
+        if (!frame.blinking && (frame.next.some(guard => tile === guard.tile) || frame.danger.includes(tile)
           || frame.beams.camera.includes(tile) || beamTiles.has(tile))) continue;
         const [x, y] = center(tile);
         glow(ctx, x, y, 50, frame.blinking ? '#e5c5952b' : '#7fdac22b');
@@ -532,16 +533,17 @@ export class Board {
       }
     }
 
-    if (playing) {
-      const [x, y] = center(frame.next.tile);
-      ctx.strokeStyle = COLORS.coral;
+    if (playing) frame.next.forEach((guard, index) => {
+      const [x, y] = center(guard.tile);
+      const color = index ? '#e2e8ee' : COLORS.coral;
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      ctx.setLineDash([6, 5]);
+      ctx.setLineDash(index ? [3, 5] : [6, 5]);
       ctx.strokeRect(x - 41, y - 41, 82, 82);
       ctx.setLineDash([]);
-      arrow(ctx, x, y, frame.next.facing, 37, COLORS.coral, 8);
-      poly(ctx, [x - 6, y - 2, x, y - 8, x + 6, y - 2, x, y + 4], '#ffb193bb');
-    }
+      arrow(ctx, x, y, guard.facing, 37, color, 8);
+      poly(ctx, [x - 6, y - 2, x, y - 8, x + 6, y - 2, x, y + 4], color);
+    });
     const player = frame.usingPassage ? center(ratio < .5 ? previous.state.player : frame.state.player)
       : interpolate(previous.state.player, frame.state.player, ratio);
     if (frame.usingPassage) ctx.globalAlpha = Math.abs(ratio * 2 - 1);
@@ -550,6 +552,9 @@ export class Board {
     if (frame.state.kit?.softstep) glow(ctx, ...player, 43, '#d7abe06c');
     pawn(ctx, ...player, undefined, frame.operative);
     ctx.globalAlpha = 1;
-    pawn(ctx, ...interpolate(previous.guard.tile, frame.guard.tile, ratio), frame.guard.facing);
+    frame.guards.forEach((guard, index) => {
+      const prior = previous.guards[index] ?? guard;
+      pawn(ctx, ...interpolate(prior.tile, guard.tile, ratio), guard.facing, undefined, index > 0);
+    });
   }
 }

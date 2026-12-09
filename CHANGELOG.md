@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 — Double patrols
+
+- Crossed Watches and Double Reflection add an independent silver guard. The Decoy only turns the copper guard, and the board forecasts both patrols.
+- The field guide offers a ready update on request. The game saves before reloading, and other tabs stay open.
+
 ## 0.10.0 — Contract Board
 
 - Quick Change challenges you to clear the Crown Chamber in 18 turns with only Blink.

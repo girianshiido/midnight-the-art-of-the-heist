@@ -56,11 +56,14 @@ The ballroom exit is covered by a continuous laser. Redirect it to extract quiet
 
 ## Contract Board
 
-Find three fixed, single-room trials in the Hideout. Bring every relic to the exit.
+Find fixed, single-room trials in the Hideout. Bring every relic to the exit.
 
 - **Quick Change** gives you 18 turns and one Blink to clear the Crown Chamber. You can exit on turn 18.
 - **Silent Library** puts a creaking board inside the passage cache. Spend the single Softstep charge carefully and leave with zero alarm.
 - **Prism Lock** seals the kit and allows no detection. Turn the ballroom mirrors from Gear to clear the laser while the vault camera is still active.
+
+- **Crossed Watches** pairs two independent patrols in the Crown Chamber. Take all three relics with zero alarm. Your single Decoy changes the copper patrol alone.
+- **Double Reflection** adds a second guard to the ballroom. Time your Smoke Veil and turn the mirror to clear the laser without raising the alarm.
 
 The first extraction from each contract banks the haul. Replays improve the board record by lowering alarm first, then reducing the number of turns.
 
@@ -76,7 +79,7 @@ npm run build
 npm run preview
 ```
 
-The build produces `dist/`. Serve it over HTTPS or localhost. The production service worker pre-caches the build for offline play and updates after the previous session closes. No server, account, analytics, or external runtime assets are required.
+The build produces `dist/`. Serve it over HTTPS or localhost. The production service worker pre-caches the build for offline play. When the help button reads **Update**, open it and choose **Update game** to resume from your local save on the new version. No server, account, analytics, or external runtime assets are required.
 
 For browser tests, install the browser binaries, build, then run the suite.
 

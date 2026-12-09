@@ -16,6 +16,7 @@ const types = {
   '.webmanifest': 'application/manifest+json', '.webp': 'image/webp',
   '.png': 'image/png', '.svg': 'image/svg+xml',
 };
+let workerRevision = 0;
 const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url, 'http://localhost');
   const path = resolve(root, pathname.slice(prefix.length) || 'index.html');
@@ -25,7 +26,10 @@ const server = createServer(async (request, response) => {
   }
   try {
     response.setHeader('content-type', types[extname(path)] ?? 'application/octet-stream');
-    response.end(await readFile(path));
+    const file = await readFile(path);
+    if (workerRevision && pathname === prefix + 'sw.js') {
+      response.end(file.toString().replace(/^const CACHE = "([^"]+)";/m, `const CACHE = "$1-test-${workerRevision}";`));
+    } else response.end(file);
   } catch {
     response.writeHead(404).end();
   }
@@ -252,7 +256,7 @@ async function playRoute(page, entry, touch = false, onMirror = undefined, route
   let player = entry.start;
   for (const action of route) {
     if (action.type === 'wait') await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
-    else if (action.type === 'blink' || action.type === 'softstep') {
+    else if (['blink', 'softstep', 'decoy', 'smoke'].includes(action.type)) {
       await page.getByRole('button', { name: 'Gear', exact: true }).tap();
       await page.locator(`[data-gadget="${action.type}"]`).tap();
       if (action.type === 'blink') {
@@ -307,7 +311,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
 
     const starting = await save(page);
-    assert.equal(starting.version, 10);
+    assert.equal(starting.version, 11);
     assert.equal(starting.profile.bank, 1200);
     assert.equal(starting.profile.collection['Star of Orsay'], 1);
     assert.equal(starting.expedition.operative, 'switch');
@@ -726,19 +730,53 @@ async function playTrialContracts(browser) {
       assert.deepEqual(active.state, startExpedition(active.seed, id).state);
       if (room.turnLimit) assert.match(await page.locator('#room-number').textContent(), /18 turns left/);
       assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      if (room.extraPatrols?.length) {
+        assert.equal(await page.locator('#tiles [aria-label*="guard ends next turn here"]').count(), 2);
+        assert.equal(await page.locator('#tiles [aria-label*="silver guard facing"]').count(), 1);
+      }
       const route = cleanRoute(room, true, active.state);
       await playRoute(page, room, true, undefined, route);
       await button(page, 'Extract').tap();
       assert.deepEqual((await save(page)).profile.trialBests[id], { turns: route.length, alarm: 0 });
     }
     await button(page, 'Contract Board').tap();
-    assert.equal(await page.locator('.trial-record').count(), 3);
+    assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
     await page.reload();
     await button(page, 'Hideout').tap();
     await button(page, 'Contract Board').tap();
-    assert.equal(await page.locator('.trial-record').count(), 3);
-    console.log('Three Contract Board clears, gadget restrictions and persisted scores verified.');
+    assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
+    console.log('All Contract Board clears, gadget restrictions and persisted scores verified.');
   } finally { await context.close(); }
+}
+
+async function playUpdate(browser) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await page.getByRole('button', { name: 'Wait a turn', exact: true }).click();
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    const other = await context.newPage();
+    await other.goto(url);
+    await other.getByRole('button', { name: 'Field guide', exact: true }).click();
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+    workerRevision = 1;
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+    await page.getByRole('button', { name: 'Field guide, update available', exact: true }).click();
+    await page.getByRole('button', { name: 'Update game', exact: true }).waitFor();
+    const load = page.waitForEvent('load');
+    await page.getByRole('button', { name: 'Update game', exact: true }).click();
+    await load;
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Field guide', exact: true }).isVisible());
+    assert.ok(await other.getByRole('heading', { name: 'Field guide' }).isVisible());
+    await other.getByRole('button', { name: 'Update game', exact: true }).waitFor();
+    console.log('The PWA updates on request, preserves saved turns, and leaves other tabs open.');
+  } finally {
+    workerRevision = 0;
+    await context.close();
+  }
 }
 
 try {
@@ -755,6 +793,7 @@ try {
     await playPalace(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
+    await playUpdate(engine);
   } finally { await engine.close(); }
 
   if (process.env.MIDNIGHT_WEBKIT === '1') {

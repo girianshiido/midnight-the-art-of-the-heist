@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TRIALS, TRIAL_SITES } from '../src/content/contracts.ts';
-import { startRoom, takeTurn } from '../src/core/engine.ts';
+import { guardsAt, startRoom, takeTurn, turnPhase } from '../src/core/engine.ts';
 import { canDescend, roomForFloor, secureExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 test('each contract has a clean route that uses its intended mechanic and no unintended gadget', () => {
-  const mechanics = ['blink', 'softstep', 'mirror'];
+  const mechanics = ['blink', 'softstep', 'mirror', 'decoy', 'smoke'];
   for (const [index, site] of TRIAL_SITES.entries()) {
     const { room, gadget } = TRIALS[site];
     const start = startExpedition(14, site);
@@ -20,6 +20,7 @@ test('each contract has a clean route that uses its intended mechanic and no uni
   }
   assert.equal(cleanRoute(TRIALS['quick-change'].room, true, undefined, 6), undefined);
   assert.equal(cleanRoute(TRIALS['silent-library'].room), undefined);
+  assert.equal(cleanRoute(TRIALS['double-reflection'].room), undefined);
 });
 
 test('the countdown allows extraction on the final turn and expires after a legal non-exit action', () => {
@@ -48,4 +49,33 @@ test('first clears award loot once, records prefer lower alarm then fewer turns'
   assert.deepEqual(noisier.trialBests, faster.trialBests);
   assert.deepEqual(noisier.collection, first.collection);
   assert.equal(noisier.bank, first.bank);
+});
+
+
+test('a Decoy changes the copper patrol alone and advances the silver patrol', () => {
+  const { room } = TRIALS['crossed-watches'];
+  const run = startExpedition(14, 'crossed-watches');
+  const before = guardsAt(room, run.state);
+  const forecast = guardsAt(room, run.state, 1);
+  const after = guardsAt(room, takeTurn(room, run.state, { type: 'decoy' }).state);
+  assert.equal(after[0].tile, before[0].tile);
+  assert.notEqual(after[0].facing, before[0].facing);
+  assert.deepEqual(after[1], forecast[1]);
+  assert.notEqual(after[1].tile, before[1].tile);
+  assert.notEqual(turnPhase(room, 0), turnPhase(room, room.patrol.length));
+});
+
+test('the silver guard can capture independently and overlapping sight adds two alarm total', () => {
+  const fixture = { ...TRIALS['crossed-watches'].room, walls: [], alarmLimit: 8,
+    start: 20, patrol: [{ tile: 2, facing: 'north' }],
+    extraPatrols: [[{ tile: 21, facing: 'east' }, { tile: 22, facing: 'east' }]] };
+  const entry = startRoom(fixture);
+  const move = { type: 'move', direction: 'east' };
+  const vacated = takeTurn(fixture, entry, move).state;
+  assert.equal(vacated.status, 'playing');
+  assert.equal(vacated.alarm, 0);
+  assert.equal(takeTurn(fixture, { ...entry, player: 21 }, move).state.reason, 'collision');
+  const overlap = { ...fixture, start: 12, patrol: [{ tile: 10, facing: 'east' }],
+    extraPatrols: [[{ tile: 14, facing: 'west' }]] };
+  assert.equal(takeTurn(overlap, startRoom(overlap), { type: 'wait' }).state.alarm, 2);
 });

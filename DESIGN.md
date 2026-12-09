@@ -79,6 +79,13 @@ The Silver Vestibule introduces reflections with a patrol. The Looking Glass Gal
 
 ## Contract Board
 
-Three fixed trials use existing rooms with explicit restrictions on kit, objectives, or detection. Quick Change checks the countdown after resolving the action, so a valid exit on turn 18 wins. Silent Library makes the passage cache creak and restricts the kit to Softstep. Prism Lock allows environmental mirror rotation from Gear even with a sealed kit. All three require full loot.
+Fixed trials use existing rooms with explicit restrictions on kit, objectives, or detection. Quick Change checks the countdown after resolving the action, so a valid exit on turn 18 wins. Silent Library makes the passage cache creak and restricts the kit to Softstep. Prism Lock allows environmental mirror rotation from Gear even with a sealed kit. All three require full loot.
 
 The first successful extraction credits the collection and bank. Replays compare fewer alarm points, then fewer turns. Contract records are stored per trial in the profile.
+
+
+## Independent patrols and updates
+
+Rooms can have more than one scripted patrol. The next-turn overlay combines their sightlines, and contact is checked against every guard’s final tile. Overlap still adds two alarm total. The Decoy delays and turns the copper guard while the silver guard follows the regular turn count. The planner uses each patrol’s phase. Crossed Watches requires all three Crown Chamber relics, and Double Reflection combines Smoke Veil with the reflected exit laser.
+
+The service worker waits for the player to choose Update game in the field guide. The client saves the current turn before requesting activation. Only the requesting tab reloads, and older asset files remain cached for tabs still running the previous version.

@@ -47,6 +47,7 @@ export type Room = {
   exit: number;
   walls: readonly number[];
   patrol: readonly PatrolStep[];
+  extraPatrols?: readonly (readonly PatrolStep[])[];
   treasures: readonly Treasure[];
 };
 export type GameState = {
@@ -101,6 +102,11 @@ function reverse(step: PatrolStep): PatrolStep {
 export function nextGuard(room: Room, state: GameState, action?: Action['type']): PatrolStep {
   const phase = state.turn - (state.kit?.delay ?? 0);
   return action === 'decoy' ? reverse(guardAt(room, phase)) : guardAt(room, phase + 1);
+}
+
+export function guardsAt(room: Room, state: GameState, offset: 0 | 1 = 0): PatrolStep[] {
+  return [offset ? nextGuard(room, state) : currentGuard(room, state),
+    ...(room.extraPatrols ?? []).map(patrol => patrol[(state.turn + offset) % patrol.length])];
 }
 
 export function shutterOpen(shutter: Shutter, turn: number): boolean {
@@ -161,7 +167,7 @@ export function electronicSight(room: Room, turn: number, disabled: boolean, mir
 export function turnPhase(room: Room, turn: number): string {
   return [turn % room.patrol.length, ...(room.security ?? []).map(device =>
     turn % (device.kind === 'camera' ? device.scan.length : device.pulse.length),
-  ), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length)].join(':');
+  ), ...(room.extraPatrols ?? []).map(patrol => turn % patrol.length), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length)].join(':');
 }
 
 export function hasTarget(room: Room, state: Pick<GameState, 'carried'>): boolean {
@@ -244,14 +250,14 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
     if (!hasTarget(room, previous) && hasTarget(room, state)) events.push({ type: 'opened' });
   }
 
-  const guard = currentGuard(room, state);
-  if (player === guard.tile) {
+  const guards = guardsAt(room, state);
+  if (guards.some(guard => player === guard.tile)) {
     state.reason = 'collision';
   } else {
     const beams = electronicSight(room, state.turn, Boolean(state.relayOff || state.kit?.jam), state.mirrorsTurned);
     const laser = beams.laser.includes(player);
     const camera = !state.kit?.smoke && beams.camera.includes(player);
-    const watched = !state.kit?.smoke && sight(room, guard, state.turn, state.mirrorsTurned).includes(player);
+    const watched = !state.kit?.smoke && guards.some(guard => sight(room, guard, state.turn, state.mirrorsTurned).includes(player));
     const creak = player !== previous.player && !previous.kit?.softstep && room.creaks?.includes(player);
     if (laser || camera || watched || creak) {
       const limit = room.alarmLimit ?? ALARM_LIMIT;

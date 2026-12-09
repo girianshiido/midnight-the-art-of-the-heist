@@ -521,3 +521,7 @@ dialog.hideout-scene {
 #room-number.deadline { color: var(--coral); }
 .trial-list button { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
 .trial-list .trial-record { color: var(--teal); }
+
+#help.update-ready { color: var(--gold); border-color: var(--gold); font-size: 10px; font-weight: 750; }
+.game-update { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.game-update .action { margin-top: 6px; min-width: 9em; }

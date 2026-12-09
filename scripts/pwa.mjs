@@ -26,10 +26,15 @@ self.addEventListener('install', event => {
   ))));
 });
 
+self.addEventListener('message', event => {
+  if (event.data?.type === 'APPLY_UPDATE') event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter(name => name.startsWith('midnight-') && name !== CACHE).map(name => caches.delete(name)));
+    const previous = names.filter(name => name.startsWith('midnight-') && name !== CACHE);
+    await Promise.all(previous.slice(0, -1).map(name => caches.delete(name)));
     await self.clients.claim();
   })());
 });
@@ -40,7 +45,12 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request.mode === 'navigate' ? HOME : event.request);
-    return cached ?? fetch(event.request);
+    if (cached) return cached;
+    if (event.request.mode !== 'navigate') {
+      const previous = await caches.match(event.request);
+      if (previous) return previous;
+    }
+    return fetch(event.request);
   })());
 });
 `);

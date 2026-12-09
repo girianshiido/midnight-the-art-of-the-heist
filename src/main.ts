@@ -1,6 +1,6 @@
 import './ui/style.css';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, currentGuard, nextGuard, hasTarget, sight, electronicSight, mirrorSlash, shutterOpen, startRoom, takeTurn, tileName, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
@@ -11,6 +11,7 @@ import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { playTurn, syncAudio } from './audio/score';
 import { load, persist, unlockIndex } from './persistence/save';
+import { watchUpdate } from './persistence/update';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -46,6 +47,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const dialog = element<HTMLDialogElement>('dialog');
 const dialogContent = element('dialog-content');
 const sound = element<HTMLButtonElement>('sound');
+const help = element<HTMLButtonElement>('help');
+let applyUpdate: (() => void) | undefined;
 const wait = element<HTMLButtonElement>('wait');
 const gearButton = element<HTMLButtonElement>('restart');
 const board = new Board(element<HTMLCanvasElement>('board'));
@@ -65,7 +68,7 @@ const tiles = Array.from({ length: 25 }, (_, tile) => {
 
 element('tiles').append(...tiles);
 alarm.replaceChildren(...Array.from({ length: ALARM_LIMIT }, () => document.createElement('i')));
-element('help').innerHTML = icon('help');
+help.innerHTML = icon('help');
 element('close').innerHTML = icon('close');
 element('wait').querySelector('.action-icon')!.innerHTML = icon('wait');
 element('rooms').querySelector('.action-icon')!.innerHTML = icon('rooms');
@@ -77,7 +80,9 @@ function saveNow() {
     save.roomId = room.id;
     save.state = state;
   }
-  if (!persist(save)) element('signal').textContent += ' Progress cannot be saved on this browser.';
+  const saved = persist(save);
+  if (!saved) element('signal').textContent += ' Progress cannot be saved on this browser.';
+  return saved;
 }
 
 function enterScene() {
@@ -104,6 +109,8 @@ function setRoom(index: number, resume = false) {
 function floorPrompt(site?: Site): string {
   if (site === 'quick-change') return 'All three relics. One Blink. Eighteen turns.';
   if (site === 'silent-library') return 'Save Softstep for the passage to the cache.';
+  if (site === 'crossed-watches') return 'The Decoy turns only the copper guard.';
+  if (site === 'double-reflection') return 'Watch both patrols and the reflected laser.';
   if (site === 'prism-lock') return 'Turn the mirror to clear the exit. Zero alarm required.';
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
@@ -160,11 +167,11 @@ function showRoomTrack() {
 
 function update(animate: boolean, signal: string, usingPassage = false) {
   const run = activeRun();
-  const guard = currentGuard(room, state);
-  const next = nextGuard(room, state);
+  const guards = guardsAt(room, state);
+  const next = guardsAt(room, state, 1);
   const veiled = (state.kit?.smoke ?? 0) > 1;
   const blackout = Boolean(state.relayOff || (state.kit?.jam ?? 0) > 1);
-  const danger = veiled ? [] : sight(room, next, state.turn + 1, state.mirrorsTurned);
+  const danger = veiled ? [] : next.flatMap(guard => sight(room, guard, state.turn + 1, state.mirrorsTurned));
   const beams = electronicSight(room, state.turn + 1, blackout, state.mirrorsTurned);
   if (veiled) beams.camera = [];
   const scene = room.mirrors?.length ? 'palace' : room.casino ? 'casino' : room.manor ? 'manor' : room.security?.length ? 'helix' : 'museum';
@@ -233,8 +240,11 @@ function update(animate: boolean, signal: string, usingPassage = false) {
     if (state.player === tile) labels.push('your position');
     if (room.exit === tile) labels.push(ready ? 'exit open' : 'exit locked');
     if (treasure) labels.push(treasure.name, room.allLoot ? 'required relic' : treasure.target ? 'prime target' : 'bonus treasure');
-    if (guard.tile === tile) labels.push(`guard facing ${guard.facing}`);
-    if (next.tile === tile && state.status === 'playing') labels.push(`guard ends next turn here, facing ${next.facing}`);
+    for (const [index, guard] of guards.entries()) {
+      const label = guards.length === 1 ? 'guard' : index === 0 ? 'copper guard' : 'silver guard';
+      if (guard.tile === tile) labels.push(`${label} facing ${guard.facing}`);
+      if (next[index].tile === tile && state.status === 'playing') labels.push(`${label} ends next turn here, facing ${next[index].facing}`);
+    }
     if (danger.includes(tile) && state.status === 'playing') labels.push('spotted here next turn');
     if (state.status === 'playing' && beams.camera.includes(tile)) labels.push('camera sweep next turn');
     if (state.status === 'playing' && beams.laser.includes(tile)) labels.push('live laser next turn');
@@ -271,13 +281,13 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   document.documentElement.classList.toggle('still', reduced.matches || !save.settings.motion);
 
   board.update(room, run ? run.floor + 2 : roomIndex, {
-    state, guard, next, danger, moves, beams, blackout, scene, operative: run?.operative, blinking: blinkArmed, usingPassage,
+    state, guards, next, danger, moves, beams, blackout, scene, operative: run?.operative, blinking: blinkArmed, usingPassage,
   }, animate && !reduced.matches && save.settings.motion);
 }
 
 function message(events: readonly TurnEvent[], action: Action): string {
   if (state.reason === 'time') return 'Out of turns. The exit has closed.';
-  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on the guard’s tile.' : room.alarmLimit === 2 ? 'This heist required zero alarm.' : 'The alarm reached its limit.';
+  if (state.status === 'captured') return state.reason === 'collision' ? 'Caught on a guard’s tile.' : room.alarmLimit === 2 ? 'This heist required zero alarm.' : 'The alarm reached its limit.';
   if (state.status === 'escaped') return 'You slipped out with the loot.';
   if (events.some(event => event.type === 'laser')) return 'Laser tripped. Alarm increased by two.';
   if (events.some(event => event.type === 'camera')) return 'Camera spotted you. Alarm increased by two.';
@@ -293,7 +303,8 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (room.passage?.includes(state.player)) return 'Secret passage underfoot. Open Gear to enter.';
   if (room.shadows?.includes(state.player)) return 'In shadow. The guard can still catch you by contact.';
   if (action.type === 'smoke') return 'Veiled now and through your next action.';
-  if (action.type === 'decoy') return 'The guard held position and turned around.';
+  if (action.type === 'decoy') return room.extraPatrols?.length
+    ? 'The copper guard turned. The silver guard kept moving.' : 'The guard held position and turned around.';
   if (action.type === 'jam') return 'Electronics blacked out through your next action.';
   if (action.type === 'relay') return 'Relay cut. Cameras and lasers are offline on this floor.';
   if (state.player === room.relay && !state.relayOff) return 'Relay within reach. Open Gear to cut the circuit.';
@@ -570,11 +581,16 @@ function toggleGear() {
 
 function guide() {
   showDialog(`<p class="eyebrow">The Ghost</p><h2 id="dialog-title">Field guide</h2>
+    <div class="game-update" id="game-update" ${applyUpdate ? '' : 'hidden'}>
+      <p role="status" id="update-status">An update is ready. Your saved game will resume after it loads.</p>
+      <button class="action primary" id="apply-update" type="button">Update game</button>
+    </div>
     <ol class="guide">
       <li><strong>Move one tile.</strong> Tap an adjacent square, or use arrows, WASD, or ZQSD. Press Space to wait.</li>
       <li><strong>Watch the patrol.</strong> The dashed box marks where the guard will stand. Stripes show the tiles the guard will see. Pillars block sight.</li>
       <li><strong>${room.allLoot ? 'Take all the relics and escape.' : 'Take the prime target and escape.'}</strong> Step onto treasure to lift it. ${room.allLoot ? 'The exit opens once you have every relic.' : 'Bonus items are optional.'} Ending a turn on the guard’s tile or reaching ${room.alarmLimit ?? ALARM_LIMIT} alarm ends the room.</li>
     </ol>
+    ${room.extraPatrols?.length ? '<p class="security-guide">Copper and silver guards have separate patrols. Their next tiles are both outlined. A Decoy affects only the copper guard.</p>' : ''}
     ${room.mirrors?.length ? '<p class="security-guide">Mirrors bend guard sight, camera sweeps and laser beams by 90 degrees. Next to a mirror, open Gear to turn it. This takes a turn and changes the sightline immediately.</p>' : ''}
     ${room.casino ? '<p class="security-guide">Brass bars block passage and sight on the next turn. Paired posts mark an open crossing. Waiting advances the shutters and the patrol together.</p>' : ''}
     ${room.manor ? '<p class="security-guide">Blue tiles hide you from the guard’s sight. Amber cracks add two alarm on entry. If you stand on a double arch, open Gear to cross the passage.</p>' : ''}
@@ -583,6 +599,16 @@ function guide() {
       <label><input id="music" type="checkbox" ${save.settings.music ? 'checked' : ''}> Music when sound is on</label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
     </div>`);
+  element<HTMLButtonElement>('apply-update').addEventListener('click', event => {
+    if (!applyUpdate) return;
+    if (!saveNow()) {
+      element('update-status').textContent = 'Progress could not be saved. Try again before updating.';
+      return;
+    }
+    (event.currentTarget as HTMLButtonElement).disabled = true;
+    element('update-status').textContent = 'Loading the update…';
+    applyUpdate();
+  });
   element<HTMLInputElement>('music').addEventListener('change', event => {
     save.settings.music = (event.currentTarget as HTMLInputElement).checked;
     syncAudio(save.settings.sound, save.settings.music);
@@ -596,7 +622,7 @@ function guide() {
 }
 
 element('close').addEventListener('click', () => dialog.close());
-element('help').addEventListener('click', guide);
+help.addEventListener('click', guide);
 element('rooms').addEventListener('click', () => showHideout());
 gearButton.addEventListener('click', toggleGear);
 wait.addEventListener('click', () => act({ type: 'wait' }));
@@ -644,6 +670,13 @@ if (state.status !== 'playing') {
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+    void watchUpdate(install => {
+      applyUpdate = install;
+      help.textContent = 'Update';
+      help.setAttribute('aria-label', 'Field guide, update available');
+      help.classList.add('update-ready');
+      const options = document.getElementById('game-update');
+      if (options) options.hidden = false;
+    }).catch(() => undefined);
   }, { once: true });
 }

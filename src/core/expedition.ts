@@ -146,6 +146,8 @@ function transform(base: Room, turns: number, mirror: boolean): Room {
     start: tile(base.start), exit: tile(base.exit),
     walls: base.walls.map(tile),
     patrol: base.patrol.map(step => ({ tile: tile(step.tile), facing: direction(step.facing) })),
+    ...(base.extraPatrols ? { extraPatrols: base.extraPatrols.map(patrol =>
+      patrol.map(step => ({ tile: tile(step.tile), facing: direction(step.facing) }))) } : {}),
     shadows: base.shadows?.map(tile),
     creaks: base.creaks?.map(tile),
     passage: base.passage ? [tile(base.passage[0]), tile(base.passage[1])] : undefined,
@@ -182,7 +184,7 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
   ));
   const terrain = [...(room.shadows ?? []), ...(room.creaks ?? [])];
   const wallTiles = free.filter(tile => !deviceEntries.has(tile) && !terrain.includes(tile)
-    && !room.patrol.some(step => step.tile === tile));
+    && !room.patrol.some(step => step.tile === tile) && !room.extraPatrols?.some(patrol => patrol.some(step => step.tile === tile)));
   const pillar = floor > 0 && pick(2) ? wallTiles[pick(wallTiles.length)] : undefined;
   const shutters = room.shutters?.map(shutter => {
     const shift = pick(shutter.open.length);

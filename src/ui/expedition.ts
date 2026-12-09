@@ -146,7 +146,7 @@ export function gearPanel(room: Room, run: Expedition): string {
     ${relayReady ? '<li><button type="button" data-gadget="relay"><span><strong>Cut the relay</strong><small>Spend a turn to silence cameras and lasers for the rest of this floor.</small></span></button></li>' : ''}
     ${expeditionLoadout(run.site, run.operative).map(gadget => {
       const charge = state.kit?.charges[gadget] ?? 0;
-      const detail = gadget === 'decoy' ? `${gear[gadget].detail} The guard will face ${decoyStep.facing}.` : gear[gadget].detail;
+      const detail = gadget === 'decoy' ? `${gear[gadget].detail} The ${room.extraPatrols?.length ? 'copper guard' : 'guard'} will face ${decoyStep.facing}.` : gear[gadget].detail;
       const restriction = gadget === 'jam' && (!room.security?.length || state.relayOff) ? 'No devices'
         : gadget === 'softstep' && !room.creaks?.length ? 'No creaking boards' : '';
       return `<li><button type="button" data-gadget="${gadget}" ${charge && !restriction ? '' : 'disabled'}>
@@ -159,7 +159,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
   const label = floorLabel(run);
   const limit = room.alarmLimit ?? ALARM_LIMIT;
   if (run.state.status === 'captured') {
-    const cause = run.state.reason === 'collision' ? 'You ended a turn on the guard’s tile.'
+    const cause = run.state.reason === 'collision' ? 'You ended a turn on a guard’s tile.'
       : run.state.reason === 'time' ? 'The contract ran out of turns.'
       : limit === 2 ? 'A detection ended the attempt.' : 'The alarm reached eight.';
     return `<p class="eyebrow">${label}</p><h2 id="dialog-title">Expedition lost</h2>
