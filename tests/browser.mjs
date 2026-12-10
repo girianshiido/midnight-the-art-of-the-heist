@@ -698,7 +698,12 @@ async function playMeridian(browser) {
     for (let floor = 0; floor < 3; floor++) {
       const room = roomForFloor(run.seed, floor, 'meridian');
       assert.equal(await page.locator('body').getAttribute('data-site'), 'meridian');
-      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      const layout = await page.locator('.actions').evaluate(actions => ({
+        bottom: actions.getBoundingClientRect().bottom, viewport: innerHeight,
+        tile: document.querySelector('#tiles button').getBoundingClientRect().width,
+      }));
+      assert.ok(layout.bottom <= layout.viewport, `${room.name}: controls reach ${layout.bottom}px in ${layout.viewport}px`);
+      assert.ok(layout.tile >= 44, `${room.name}: ${layout.tile}px touch targets`);
       const marker = '#tiles [aria-label*="searchlight stops here next turn"]';
       assert.equal(await page.locator(marker).count(), floor === 0 ? 1 : 2);
       if (floor === 2) {

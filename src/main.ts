@@ -163,7 +163,7 @@ function floorPrompt(site?: Site): string {
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
   if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
   if (isDaily(site)) return 'Take every relic. A single detection ends the daily heist.';
-  if (room.meridian) return room.allLoot ? 'Take both relics. The laser and searchlights have separate cycles.' : 'Follow the rails. Violet tiles show the searchlights’ next sweep.';
+  if (room.meridian) return room.allLoot ? 'Both relics required. Watch the laser and lights.' : 'Violet tiles show the next searchlight sweep.';
   if (room.mirrors?.length) return room.security?.some(device => device.kind === 'laser')
     ? 'A laser covers the exit. Turn its mirror to redirect it.' : 'Mirrors bend sightlines. Turn them from Gear.';
   if (room.casino) return 'Cross the open gaps. Brass bars block the next move.';
