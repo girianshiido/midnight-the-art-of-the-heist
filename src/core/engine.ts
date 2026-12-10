@@ -22,6 +22,7 @@ export type PatrolStep = { tile: number; facing: Direction };
 export type Mirror = { tile: number; slash: boolean };
 export type Shutter = { between: readonly [number, number]; open: readonly boolean[] };
 export type PressurePlate = { tile: number; armed: readonly boolean[] };
+export type Gangway = { between: readonly [number, number]; opensOnTheft: boolean };
 export type SecurityDevice =
   | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[]; track?: readonly number[] }
   | { kind: 'laser'; tile: number; range: number; facing: Direction; pulse: readonly boolean[] };
@@ -44,6 +45,7 @@ export type Room = {
   mirrors?: readonly Mirror[];
   shutters?: readonly Shutter[];
   pressurePlates?: readonly PressurePlate[];
+  gangways?: readonly Gangway[];
   shadows?: readonly number[];
   creaks?: readonly number[];
   passage?: readonly [number, number];
@@ -68,7 +70,7 @@ export type GameState = {
   reason: 'collision' | 'alarm' | 'time' | null;
 };
 export type TurnEvent = { type: 'loot'; treasure: Treasure } | {
-  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'pressure' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
+  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'pressure' | 'gangway' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
 };
 export type Verdict = { turns: number; medals: number; loot: number };
 
@@ -196,7 +198,22 @@ export function turnPhase(room: Room, turn: number, stage = 0): string {
 export function hasTarget(room: Room, state: Pick<GameState, 'carried' | 'coreStage'>): boolean {
   if (room.core && state.coreStage !== 2) return false;
   if (room.allLoot) return state.carried === 2 ** room.treasures.length - 1;
+  return primeTaken(room, state);
+}
+
+export function primeTaken(room: Room, state: Pick<GameState, 'carried'>): boolean {
   return room.treasures.some((treasure, index) => treasure.target && !!(state.carried & (1 << index)));
+}
+
+export function gangwayOpen(gangway: Gangway, stolen: boolean): boolean {
+  return gangway.opensOnTheft === stolen;
+}
+
+function crossingBlocked(room: Room, state: GameState, from: number, to: number): boolean {
+  return shutterBlocks(room, from, to, state.turn + 1) || (room.gangways?.some(gangway => {
+    const [a, b] = gangway.between;
+    return ((a === from && b === to) || (a === to && b === from)) && !gangwayOpen(gangway, primeTaken(room, state));
+  }) ?? false);
 }
 
 export function collected(room: Room, state: Pick<GameState, 'carried'>): Treasure[] {
@@ -212,7 +229,7 @@ export function replicaTarget(room: Room, state: GameState): Treasure | undefine
   if (!state.kit?.charges.replica || (room.core && state.coreStage !== 2)) return;
   return room.treasures.find((treasure, index) => treasure.target && !(state.carried & (1 << index))
     && DIRECTIONS.some(direction => tileAt(state.player, direction) === treasure.tile)
-    && !shutterBlocks(room, state.player, treasure.tile, state.turn + 1));
+    && !crossingBlocked(room, state, state.player, treasure.tile));
 }
 
 export function destination(room: Room, state: GameState, action: Action): number | undefined {
@@ -237,12 +254,9 @@ export function destination(room: Room, state: GameState, action: Action): numbe
   if (!('direction' in action)) return state.player;
   const tile = tileAt(state.player, action.direction, action.type === 'blink' ? 2 : 1);
   if (tile === undefined || room.walls.includes(tile)) return;
-  if (room.shutters?.length) {
-    const nextTurn = state.turn + 1;
-    const step = tileAt(state.player, action.direction)!;
-    if (shutterBlocks(room, state.player, step, nextTurn)
-      || (action.type === 'blink' && shutterBlocks(room, step, tile, nextTurn))) return;
-  }
+  const step = tileAt(state.player, action.direction)!;
+  if (crossingBlocked(room, state, state.player, step)
+    || (action.type === 'blink' && crossingBlocked(room, state, step, tile))) return;
   return tile;
 }
 
@@ -287,6 +301,7 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
     state.carried |= 1 << found;
     if (swap) state.replicaTile = swap.tile;
     events.push({ type: 'loot', treasure });
+    if (treasure.target && room.gangways?.length && !primeTaken(room, previous)) events.push({ type: 'gangway' });
     if (!hasTarget(room, previous) && hasTarget(room, state)) events.push({ type: 'opened' });
   }
 

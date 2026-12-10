@@ -1,13 +1,13 @@
 import './ui/style.css';
 import { version } from '../package.json';
 import {
-  ALARM_LIMIT, DIRECTIONS, collected, destination, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, plateArmed, relayTile, replicaTarget, securityDevices, securityOrigin, shutterOpen, startRoom, takeTurn, tileName, verdict,
+  ALARM_LIMIT, DIRECTIONS, collected, destination, gangwayOpen, guardsAt, hasTarget, sight, electronicSight, mirrorSlash, plateArmed, primeTaken, relayTile, replicaTarget, securityDevices, securityOrigin, shutterOpen, startRoom, takeTurn, tileName, verdict,
   type Action, type Direction, type GameState, type Treasure, type TurnEvent,
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { isTrial, TRIAL_SITES } from './content/contracts';
 import { OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
-import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, meridianPanel, observatoryPanel, palacePanel, trialPanel } from './ui/expedition';
+import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, meridianPanel, nocturnePanel, observatoryPanel, palacePanel, trialPanel } from './ui/expedition';
 import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { createTutorial } from './ui/tutorial';
@@ -167,6 +167,7 @@ function floorPrompt(site?: Site): string {
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
   if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
   if (isDaily(site)) return 'Take every relic. A single detection ends the daily heist.';
+  if (room.gangways?.length) return 'Taking the prime target reverses the gangways.';
   if (room.pressurePlates?.length) return room.allLoot ? 'Both relics required. Watch the plates and both guards.' : 'Raised plates ring on entry. Wait for a flat disk.';
   if (room.meridian) return room.allLoot ? 'Both relics required. Watch the laser and lights.' : 'Violet tiles show the next searchlight sweep.';
   if (room.mirrors?.length) return room.security?.some(device => device.kind === 'laser')
@@ -230,7 +231,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   const devices = securityDevices(room, stage);
   const beams = electronicSight(room, state.turn + 1, blackout, state.mirrorsTurned, stage);
   if (veiled) beams.camera = [];
-  const scene = room.pressurePlates?.length ? 'observatory' : room.meridian ? 'meridian' : room.mirrors?.length ? 'palace'
+  const scene = room.gangways?.length ? 'nocturne' : room.pressurePlates?.length ? 'observatory' : room.meridian ? 'meridian' : room.mirrors?.length ? 'palace'
     : room.casino ? 'casino' : room.manor ? 'manor' : room.security?.length ? 'helix' : 'museum';
   const limit = room.alarmLimit ?? ALARM_LIMIT;
   const type = blinkArmed ? 'blink' : 'move';
@@ -242,6 +243,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   const bag = collected(room, state);
   const target = room.treasures.find(item => item.target)!;
   const ready = hasTarget(room, state);
+  const stolen = Boolean(room.gangways?.length) && primeTaken(room, state);
 
   document.body.dataset.site = scene;
   element('site-label').textContent = siteName(scene);
@@ -254,6 +256,7 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   element('shadow-legend').hidden = !room.shadows?.length;
   element('creak-legend').hidden = !room.creaks?.length;
   element('pressure-legend').hidden = !room.pressurePlates?.length;
+  element('gangway-legend').hidden = !room.gangways?.length;
   element('passage-legend').hidden = !room.passage;
   element('room-title').textContent = room.name;
   element('room-number').textContent = run ? isDaily(run.site) ? 'Daily Heist' : floorLabel(run) : `Room ${roomIndex + 1} of ${rooms.length}`;
@@ -262,9 +265,9 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   document.querySelector<HTMLElement>('.museum-dossier')!.hidden = Boolean(run);
   document.querySelector<HTMLElement>('.medals-panel')!.hidden = Boolean(run);
   element('loot-label').textContent = run ? 'Unsecured loot' : 'Carried loot';
-  element('briefing').textContent = run && !isTrial(run.site) && !room.manor && !room.casino && !room.meridian && !room.mirrors?.length && !room.pressurePlates?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
+  element('briefing').textContent = run && !isTrial(run.site) && !room.manor && !room.casino && !room.meridian && !room.mirrors?.length && !room.pressurePlates?.length && !room.gangways?.length ? room.allLoot ? 'Take every relic. A single detection ends the attempt.'
     : `Take ${target.name} and reach the service exit.` : room.briefing;
-  element('wing').textContent = room.core ? ['Sweep', 'Lockdown', 'Core offline'][stage] : room.wing;
+  element('wing').textContent = room.core ? ['Sweep', 'Lockdown', 'Core offline'][stage] : stolen ? 'Return route' : room.wing;
   element('turn').textContent = `Turn ${String(state.turn).padStart(2, '0')}${run?.tourTurns ? ` · ${run.tourTurns + state.turn} total` : ''}`;
   element('par').textContent = String(room.par);
   element('objective-label').textContent = room.allLoot ? 'Required loot' : 'Prime target';
@@ -326,6 +329,12 @@ function update(animate: boolean, signal: string, usingPassage = false) {
         labels.push(`shutter to ${tileName(a === tile ? b : a)} ${shutterOpen(shutter, state.turn + 1) ? 'open' : 'closed'} next turn`);
       }
     }
+    for (const gangway of room.gangways ?? []) {
+      const [a, b] = gangway.between;
+      if (a !== tile && b !== tile) continue;
+      const open = gangwayOpen(gangway, stolen);
+      labels.push(`gangway to ${tileName(a === tile ? b : a)} ${open ? 'open' : 'raised'}${stolen ? '' : open ? ', raises on theft' : ', lowers on theft'}`);
+    }
     if (room.relay === tile) labels.push(state.relayOff ? 'relay disabled' : 'security relay');
     room.core?.terminals.forEach((terminal, index) => {
       if (terminal === tile) labels.push(`relay ${index + 1} ${index < stage ? 'cut' : index === stage ? 'ready' : 'locked'}`);
@@ -365,6 +374,7 @@ function message(events: readonly TurnEvent[], action: Action): string {
   if (events.some(event => event.type === 'seen')) return 'Spotted. Alarm increased by two.';
   if (events.some(event => event.type === 'creak')) return 'Creaking boards. Alarm increased by two.';
   if (events.some(event => event.type === 'pressure')) return 'Plate rang. Alarm increased by two.';
+  if (events.some(event => event.type === 'gangway')) return 'Gangways reversed. Follow the open crossings.';
   if (action.type === 'replica') return hasTarget(room, state) ? 'Replica placed. The exit is open.'
     : 'Replica placed. The original is in your bag.';
   if (events.some(event => event.type === 'opened')) return room.allLoot ? 'All relics recovered. The exit is open.' : 'Prime target taken. The exit is open.';
@@ -569,6 +579,13 @@ function showHideout(notice = '') {
     element('choose-observatory-moth').addEventListener('click', () => enterExpedition('observatory', 'moth'));
     element('choose-observatory-ghost').addEventListener('click', () => enterExpedition('observatory'));
     bindForger('observatory');
+    element('back-hideout').addEventListener('click', () => showHideout());
+  });
+  element('select-nocturne')?.addEventListener('click', () => {
+    showDialog(nocturnePanel(save.profile));
+    element('choose-nocturne-ghost').addEventListener('click', () => enterExpedition('nocturne'));
+    element('choose-nocturne-switch').addEventListener('click', () => enterExpedition('nocturne', 'switch'));
+    bindForger('nocturne');
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-trials')?.addEventListener('click', () => {
@@ -843,6 +860,7 @@ function guide() {
     ${room.casino ? '<p class="security-guide">Brass bars block passage and sight on the next turn. Paired posts mark an open crossing. Waiting advances the shutters and the patrol together.</p>' : ''}
     ${room.manor ? '<p class="security-guide">Blue tiles hide you from the guard’s sight. Amber cracks add two alarm on entry. If you stand on a double arch, open Gear to cross the passage.</p>' : ''}
     ${room.pressurePlates?.length ? '<p class="security-guide">The disks forecast the next turn. Raised amber disks ring on entry and add two alarm. Flat disks are idle. Waiting on a plate is quiet. Softstep silences entry, including a Blink landing.</p>' : ''}
+    ${room.gangways?.length ? '<p class="security-guide">Cross slatted gangways. Amber chevrons mark a raised crossing. The gangways reverse as soon as the prime target leaves its display, even if a bonus relic is still aboard. Blink needs an open crossing, and guards can see across a raised one.</p>' : ''}
     ${room.meridian ? '<p class="security-guide">Follow the rails to the next searchlight position. Violet marks show its next sweep. Smoke hides you from the beam, and the Pulse Key switches it off. Cyan laser lines remain dangerous through smoke.</p>'
       : room.security?.length ? '<p class="security-guide">Violet marks show the next camera sweep. Cyan lines show lasers. Smoke hides you from sight. The Pulse Key and relay shut down electronics.</p>' : ''}
     <div class="settings">

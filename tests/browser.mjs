@@ -784,6 +784,59 @@ async function playObservatory(browser) {
   } finally { await context.close(); }
 }
 
+async function playNocturne(browser) {
+  const context = await browser.newContext({
+    ...iphone, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce',
+  });
+  try {
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true });
+    const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+    const openCrossings = () => page.locator('#tiles button').evaluateAll(tiles =>
+      tiles.flatMap(tile => (tile.getAttribute('aria-label').match(/gangway to [A-E][1-5] open/g) ?? [])
+        .map(label => [Number(tile.dataset.tile), label])));
+    await page.goto(url);
+    await button('Hideout').tap();
+    await button('The Nocturne').tap();
+    await page.locator('#choose-nocturne-ghost').tap();
+    const run = (await save()).expedition;
+    assert.equal(run.site, 'nocturne');
+
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, run.site);
+      assert.equal(await page.locator('body').getAttribute('data-site'), 'nocturne');
+      const layout = await page.locator('.actions').evaluate(actions => ({
+        bottom: actions.getBoundingClientRect().bottom, viewport: innerHeight,
+        tile: document.querySelector('#tiles button').getBoundingClientRect().width, width: document.documentElement.scrollWidth,
+      }));
+      assert.ok(layout.bottom <= layout.viewport, `${room.name}: controls reach ${layout.bottom}px in ${layout.viewport}px`);
+      assert.ok(layout.tile >= 44, `${room.name}: ${layout.tile}px touch targets`);
+      assert.equal(layout.width, 320, 'no horizontal overflow');
+      const before = await openCrossings();
+      assert.equal(before.length, 2 * room.gangways.filter(gangway => !gangway.opensOnTheft).length);
+      await playRoute(page, room, true);
+      assert.equal((await save()).expedition.state.alarm, 0);
+      assert.equal(await page.locator('#wing').textContent(), 'Return route');
+      const after = await openCrossings();
+      assert.notDeepEqual(after, before);
+      assert.equal(after.length, 2 * room.gangways.filter(gangway => gangway.opensOnTheft).length);
+      if (floor === 2) {
+        await page.reload();
+        await button('Extract').waitFor();
+        assert.deepEqual(await openCrossings(), after);
+      } else await button('Go deeper').tap();
+    }
+
+    await button('Extract').tap();
+    const { profile } = await save();
+    assert.equal(profile.collection['The Crown of Tides'], 1);
+    assert.equal(profile.collection['The Silver Sextant'], 1);
+    await button('Collection').tap();
+    await button('Display The Crown of Tides').waitFor();
+    console.log('Nocturne touchscreen route, reversed gangways, reload, and vault relic collection verified.');
+  } finally { await context.close(); }
+}
+
 async function playShiftCheckpoint(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -1216,6 +1269,7 @@ try {
     await playPalace(engine);
     await playMeridian(engine);
     await playObservatory(engine);
+    await playNocturne(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
@@ -1237,6 +1291,7 @@ try {
       await playPalace(engine);
       await playMeridian(engine);
       await playObservatory(engine);
+      await playNocturne(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);

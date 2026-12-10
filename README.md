@@ -1,6 +1,6 @@
 # MIDNIGHT — The Art of the Heist
 
-A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, Palace of Masks, Meridian Terminal, and Aster Observatory. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
+A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, Palace of Masks, Meridian Terminal, Aster Observatory, and The Nocturne. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
 
 ## Play
 
@@ -81,6 +81,10 @@ Open **Meridian Terminal** in the Hideout. Three floors introduce moving searchl
 ## Aster Observatory
 
 Open **Aster Observatory** in the Hideout. Three floors lead from the Star Gallery to the Orrery Vault. A raised amber disk marks a plate that will ring if you enter its tile on the next turn. A flat disk marks an idle plate. A ring adds two alarm. Waiting on a plate is quiet, and the Moth’s Softstep silences two landings, including Blink. The vault requires both relics and has two independent guards.
+
+## The Nocturne
+
+Choose **The Nocturne** in the Hideout. Three decks lead from the Moonlit Deck through the Ocean Salon to the Tidal Vault. A slatted crossing is open and amber chevrons mark a raised gangway. Taking the prime relic immediately raises the open gangways and lowers the others, including when you use Replica. Both steps of a Blink need open crossings, and guards can see across a raised one. In the vault, both relics are needed before you can extract.
 
 ## Contract Board
 

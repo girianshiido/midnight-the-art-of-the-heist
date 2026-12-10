@@ -5,6 +5,7 @@ import { casino, lastCall } from '../content/casino.ts';
 import { palace } from '../content/palace.ts';
 import { meridian } from '../content/meridian.ts';
 import { observatory } from '../content/observatory.ts';
+import { nocturne } from '../content/nocturne.ts';
 import { TRIALS, TRIAL_SITES, isTrial, type TrialSite } from '../content/contracts.ts';
 import {
   DIRECTIONS, GADGETS, SIZE, collected, electronicSight, securityOrigin, startRoom, takeTurn, tileAt, turnPhase,
@@ -13,11 +14,11 @@ import {
 
 export const FLOOR_COUNT = 3;
 export const MAX_CHARGES = 1;
-export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, ...meridian, ...observatory, TRIALS['argus-core'].room,
+export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, ...meridian, ...observatory, ...nocturne, TRIALS['argus-core'].room,
   TRIALS['perfect-copy'].room].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'night-shift', ...TRIAL_SITES] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'nocturne', 'night-shift', ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
 export type DailySite = 'daily' | 'daily-circuit';
 export const OPERATIVES = ['ghost', 'switch', 'moth', 'forger'] as const;
@@ -134,6 +135,7 @@ export function siteName(site?: Site): string {
     case 'palace': return 'Palace of Masks';
     case 'meridian': return 'Meridian Terminal';
     case 'observatory': return 'Aster Observatory';
+    case 'nocturne': return 'The Nocturne';
     case 'last-call': return 'Last Call';
     case 'contract': return 'Clean Circuit';
     case 'daily':
@@ -191,6 +193,7 @@ function transform(base: Room, turns: number, mirror: boolean): Room {
       ...shutter, between: [tile(shutter.between[0]), tile(shutter.between[1])],
     })),
     pressurePlates: base.pressurePlates?.map(plate => ({ ...plate, tile: tile(plate.tile) })),
+    gangways: base.gangways?.map(gangway => ({ ...gangway, between: [tile(gangway.between[0]), tile(gangway.between[1])] })),
     relay: base.relay === undefined ? undefined : tile(base.relay),
     security: base.security?.map(device => device.kind === 'camera'
       ? { ...device, tile: tile(device.tile), ...(device.track ? { track: device.track.map(tile) } : {}), scan: device.scan.map(facing => facing ? direction(facing) : null) }
@@ -207,6 +210,9 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
   for (const tile of room.passage ?? []) reserved.add(tile);
   for (const { tile } of room.mirrors ?? []) reserved.add(tile);
   for (const { tile } of room.pressurePlates ?? []) reserved.add(tile);
+  for (const { between } of room.gangways ?? []) {
+    for (const tile of between) reserved.add(tile);
+  }
   for (const shutter of room.shutters ?? []) {
     for (const tile of shutter.between) reserved.add(tile);
   }
@@ -238,7 +244,8 @@ function variant(base: Room, floor: number, pick: (limit: number) => number): Ro
     shutters,
     walls: pillar === undefined ? room.walls : [...room.walls, pillar],
     patrol: [...room.patrol.slice(phase), ...room.patrol.slice(0, phase)],
-    treasures: room.treasures.map((treasure, i) => i === 1 && !room.casino && !room.mirrors && !room.pressurePlates && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
+    treasures: room.treasures.map((treasure, i) => i === 1 && !room.casino && !room.mirrors && !room.pressurePlates && !room.gangways
+      && bonusTile !== undefined && treasure.tile !== room.passage?.[1] ? { ...treasure, tile: bonusTile } : treasure),
   };
 }
 
@@ -339,7 +346,8 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
   if (isTrial(site)) return TRIALS[site].room;
   const pick = random(seed ^ Math.imul(floor + 1, 0x9e3779b9));
   const templates = variants[floor];
-  const base = site === 'observatory' ? observatory[floor] : site === 'meridian' ? meridian[floor] : site === 'palace' ? palace[floor] : site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
+  const base = site === 'nocturne' ? nocturne[floor] : site === 'observatory' ? observatory[floor] : site === 'meridian' ? meridian[floor]
+    : site === 'palace' ? palace[floor] : site === 'casino' ? casino[floor] : site === 'manor' ? manor[floor]
     : site === 'helix' ? helix[floor] : rooms[templates[pick(templates.length)]];
   const blueprint = {
     ...base,

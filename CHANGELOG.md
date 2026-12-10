@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0 — The Nocturne
+
+- The eighth venue is an illustrated Art Deco ocean liner with three decks and six relics. The Tidal Vault requires the Crown of Tides and the Silver Sextant.
+- Gangways reverse on the turn you take the prime relic. Plan an approach and a return route around two independent patrols in the vault.
+
 ## 0.20.0 — Aster Observatory
 
 - The seventh venue has three floors, six relics, and an illustrated Art Deco observatory. Two guards protect the Aster Sphere and Crown of the Zenith in the Orrery Vault.

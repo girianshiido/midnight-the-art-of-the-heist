@@ -7,6 +7,7 @@ import { casino } from '../content/casino';
 import { palace } from '../content/palace';
 import { meridian } from '../content/meridian';
 import { observatory } from '../content/observatory';
+import { nocturne } from '../content/nocturne';
 import { TRIAL_SITES, TRIALS, isTrial } from '../content/contracts';
 import { featuredRelic } from './replay';
 
@@ -43,6 +44,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
       ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-palace" type="button">Palace of Masks</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-trials" type="button">Contract Board</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       ${run ? '' : '<button class="action subtle" id="select-meridian" type="button">Meridian Terminal</button>'}
       ${run ? '' : '<button class="action subtle" id="select-observatory" type="button">Aster Observatory</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-nocturne" type="button">The Nocturne</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
       <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
@@ -112,6 +114,14 @@ export function observatoryPanel(profile: Profile): string {
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
+export function nocturnePanel(profile: Profile): string {
+  return `<p class="eyebrow">Three decks</p><h2 id="dialog-title">The Nocturne</h2>
+    <p>Board the ocean liner under cover of night. Every gangway reverses when its deck’s prime relic is lifted. Two guards protect the Crown of Tides and the Silver Sextant.</p>
+    <ul class="gear-list"><li><button type="button" id="choose-nocturne-ghost" autofocus><span><strong>The Ghost</strong><small>Hold the guard with a Clockwork Decoy when the route changes.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
+    <li><button type="button" id="choose-nocturne-switch"><span><strong>The Switch</strong><small>Black out the Ocean Salon camera with Pulse Key.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
+    <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
+}
+
 export function trialPanel(profile: Profile): string {
   return `<h2 id="dialog-title">Contract Board</h2>
     <p>Each contract pays on the first extraction. Replays improve your record by lowering alarm, then turns.</p>
@@ -137,7 +147,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }, { places: meridian, label: 'Meridian Terminal' }, { places: observatory, label: 'Aster Observatory' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }, { places: meridian, label: 'Meridian Terminal' }, { places: observatory, label: 'Aster Observatory' }, { places: nocturne, label: 'The Nocturne' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;
@@ -223,7 +233,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
       <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout.length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.pressurePlates?.length ? 'Expect overlapping plate cycles and patrols.' : next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.gangways?.length ? 'Plan the return route before lifting the target.' : next.pressurePlates?.length ? 'Expect overlapping plate cycles and patrols.' : next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     ${services.length ? `<fieldset class="shift-services">
       <legend>Resupply stop</legend>
       <label><input type="radio" name="shift-service" value="" checked> Keep current kit and alarm</label>

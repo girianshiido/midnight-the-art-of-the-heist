@@ -8,7 +8,7 @@ if (!script || !stylesheet) throw new Error('Production assets missing. Run npm 
 let js = await readFile('dist/' + script[1], 'utf8');
 let css = await readFile('dist/' + stylesheet[1], 'utf8');
 const backdrops = [...new Set([...css.matchAll(/url\((?:["'])?(\.\/[^"')]+\.webp)(?:["'])?\)/g)].map(([, path]) => path))];
-if (backdrops.length !== 8) throw new Error('All eight illustrations must be present in the built stylesheet.');
+if (backdrops.length !== 9) throw new Error('All nine illustrations must be present in the built stylesheet.');
 for (const path of backdrops) {
   const picture = await readFile('dist/assets/' + path);
   css = css.replaceAll(path, `data:image/webp;base64,${picture.toString('base64')}`);

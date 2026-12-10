@@ -89,6 +89,7 @@ export function playTurn(events: readonly TurnEvent[], enabled: boolean, moved: 
     : events.some(event => event.type === 'seen') ? [57, 56]
     : events.some(event => event.type === 'creak') ? [42, 59, 45]
     : events.some(event => event.type === 'pressure') ? [84, 79]
+    : events.some(event => event.type === 'gangway') ? [45, 52, 57]
     : events.some(event => event.type === 'loot') ? [79, 84, 88]
     : events.some(event => event.type === 'blink') ? [62, 74]
     : events.some(event => event.type === 'decoy') ? [68, 61]

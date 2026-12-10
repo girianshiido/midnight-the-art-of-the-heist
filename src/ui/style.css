@@ -61,6 +61,12 @@ body[data-site='observatory'] {
   --line: #c39c9069;
   --gold: #f4d5ad;
 }
+body[data-site='nocturne'] {
+  --scene-image: url('./the-nocturne.webp');
+  --line: #b7b28a68;
+  --gold: #f5d6a5;
+}
+.swatch.gangway { border: 1px solid #a8e7d8; background: repeating-linear-gradient(#264e54 0 3px, #a8e7d899 3px 4px); }
 .swatch.pressure { border: 2px solid #ffcd80; border-radius: 50%; background: #724126; box-shadow: inset 0 0 0 2px #302032; }
 .swatch.mirror { border: 1px solid #d5c9f3; background: linear-gradient(135deg, #342c53 42%, #d5c9f3 44% 57%, #342c53 59%); }
 .swatch.shadow { background: #192b44; border: 1px dashed #b3bde5; }
@@ -502,8 +508,8 @@ dialog::backdrop { background: #080e17ba; backdrop-filter: blur(4px); }
 
 @media (max-width: 549px) and (max-height: 590px) {
   :root { --board-size: min(calc(100vw - 42px), max(220px, calc(100svh - 300px))); }
-  body:is([data-site='meridian'], [data-site='observatory']) { --board-size: min(calc(100vw - 42px), max(224px, calc(100svh - 318px))); }
-  body:is([data-site='meridian'], [data-site='observatory']) .mission h1 { font-size: clamp(23px, 6.35vw, 31px); }
+  body:is([data-site='meridian'], [data-site='observatory'], [data-site='nocturne']) { --board-size: min(calc(100vw - 42px), max(224px, calc(100svh - 318px))); }
+  body:is([data-site='meridian'], [data-site='observatory'], [data-site='nocturne']) .mission h1 { font-size: clamp(23px, 6.35vw, 31px); }
   .masthead { min-height: 54px; }
   .table { margin-top: 7px; }
   .turn-panel { padding-top: 6px; }
