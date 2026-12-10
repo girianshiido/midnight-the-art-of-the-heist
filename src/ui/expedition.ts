@@ -6,6 +6,7 @@ import { manor } from '../content/manor';
 import { casino } from '../content/casino';
 import { palace } from '../content/palace';
 import { meridian } from '../content/meridian';
+import { observatory } from '../content/observatory';
 import { TRIAL_SITES, TRIALS, isTrial } from '../content/contracts';
 import { featuredRelic } from './replay';
 
@@ -16,7 +17,7 @@ export const gear: Record<Gadget, { title: string; detail: string }> = {
   decoy: { title: 'Clockwork Decoy', detail: 'Spend a turn to make the guard hold position and look the other way.' },
   blink: { title: 'Blink', detail: 'Leap two tiles in a straight line. The guard checks your landing tile.' },
   jam: { title: 'Pulse Key', detail: 'Black out cameras and lasers now and through your next action. Guards keep moving.' },
-  softstep: { title: 'Softstep', detail: 'Spend a turn to silence creaking boards on your next two moves. The guard keeps patrolling.' },
+  softstep: { title: 'Softstep', detail: 'Spend a turn to silence your next two landings on boards or pressure plates. Guards keep patrolling.' },
   replica: { title: 'Replica', detail: 'Swap the prime target for a copy from an adjacent tile. You stay in place while the guard moves.' },
 };
 
@@ -41,6 +42,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
       ${!run && forgerUnlocked(profile) ? '<button class="action subtle" id="choose-forger" type="button">Museum as the Forger</button>' : ''}
       ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-palace" type="button">Palace of Masks</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-trials" type="button">Contract Board</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       ${run ? '' : '<button class="action subtle" id="select-meridian" type="button">Meridian Terminal</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-observatory" type="button">Aster Observatory</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
       <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
@@ -102,6 +104,14 @@ export function meridianPanel(profile: Profile): string {
     <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
 }
 
+export function observatoryPanel(profile: Profile): string {
+  return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Aster Observatory</h2>
+    <p>Bronze plates rise and fall as the clockwork turns. Cross an idle plate, or spend Softstep to keep it silent. Two guards protect the Orrery Vault.</p>
+    <ul class="gear-list"><li><button type="button" id="choose-observatory-moth" autofocus><span><strong>The Moth</strong><small>Silence the next two landings with Softstep.</small></span><i class="operative-marker moth-marker" aria-hidden="true"></i></button></li>
+    <li><button type="button" id="choose-observatory-ghost"><span><strong>The Ghost</strong><small>Hold the guard with the Decoy while the plates cycle.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
+    <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
+}
+
 export function trialPanel(profile: Profile): string {
   return `<h2 id="dialog-title">Contract Board</h2>
     <p>Each contract pays on the first extraction. Replays improve your record by lowering alarm, then turns.</p>
@@ -127,7 +137,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }, { places: meridian, label: 'Meridian Terminal' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }, { places: meridian, label: 'Meridian Terminal' }, { places: observatory, label: 'Aster Observatory' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;
@@ -168,7 +178,7 @@ export function gearPanel(room: Room, run: Expedition): string {
     <p>Your kit is sealed. ${room.mirrors?.length ? 'Stand next to a mirror to turn it.' : room.passage ? 'Stand on a passage entrance to use it.' : 'Read the next security cycle and wait to time each crossing.'}</p>
     ${passageControl || mirrorControls ? `<ul class="gear-list">${passageControl}${mirrorControls}</ul>` : ''}`;
   return `<p class="eyebrow">Expedition kit</p><h2 id="dialog-title">Gear</h2>
-    <p>${run.site === 'night-shift' ? 'Each gadget holds one charge.' : 'Each gadget has one charge per expedition.'}${room.casino ? ' Shutters cycle on every turn. Blink also needs an open crossing.' : room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
+    <p>${run.site === 'night-shift' ? 'Each gadget holds one charge.' : 'Each gadget has one charge per expedition.'}${room.pressurePlates?.length ? ' Softstep silences armed plates. An armed Blink landing still rings without Softstep.' : room.casino ? ' Shutters cycle on every turn. Blink also needs an open crossing.' : room.manor ? ' Shadows hide you from the guard. Creaking boards add two alarm.' : room.security?.length ? ' Smoke defeats sight, but lasers still detect you.' : ' Smoke and Blink can be chained to cross a watched lane.'}</p>
     ${state.kit?.softstep ? `<p class="hideout-notice">Softstep active for ${state.kit.softstep === 1 ? 'one more move' : 'two moves'}.</p>` : ''}
     <ul class="gear-list">${passageControl}
     ${mirrorControls}
@@ -179,7 +189,7 @@ export function gearPanel(room: Room, run: Expedition): string {
       const detail = gadget === 'decoy' ? `${gear[gadget].detail} The ${room.extraPatrols?.length ? 'copper guard' : 'guard'} will face ${decoyStep.facing}.`
         : replica ? `Swap ${replica.name} at ${tileName(replica.tile)}. ${gear.replica.detail}` : gear[gadget].detail;
       const restriction = gadget === 'jam' && (!room.security?.length || state.relayOff) ? 'No devices'
-        : gadget === 'softstep' && !room.creaks?.length ? 'No creaking boards'
+        : gadget === 'softstep' && !room.creaks?.length && !room.pressurePlates?.length ? 'No noisy floor'
         : gadget === 'replica' && !replica ? 'Out of reach' : '';
       return `<li><button type="button" data-gadget="${gadget}" ${charge && !restriction ? '' : 'disabled'}>
         <span><strong>${gear[gadget].title}</strong><small>${detail}</small></span><span class="gear-charge">${!charge ? 'Spent' : restriction || '1 charge'}</span>
@@ -213,7 +223,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
       <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout.length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.pressurePlates?.length ? 'Expect overlapping plate cycles and patrols.' : next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     ${services.length ? `<fieldset class="shift-services">
       <legend>Resupply stop</legend>
       <label><input type="radio" name="shift-service" value="" checked> Keep current kit and alarm</label>

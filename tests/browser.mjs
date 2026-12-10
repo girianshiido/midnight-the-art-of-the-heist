@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { chromium, devices, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
-import { DIRECTIONS, takeTurn, tileAt } from '../src/core/engine.ts';
+import { DIRECTIONS, plateArmed, takeTurn, tileAt } from '../src/core/engine.ts';
 import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
@@ -729,6 +729,61 @@ async function playMeridian(browser) {
   } finally { await context.close(); }
 }
 
+async function playObservatory(browser) {
+  const context = await browser.newContext({
+    ...iphone, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce',
+  });
+  try {
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true });
+    const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+    const armed = () => page.locator('#tiles [aria-label*="pressure plate rings on entry next turn"]')
+      .evaluateAll(tiles => tiles.map(tile => Number(tile.dataset.tile)));
+    await page.goto(url);
+    await button('Hideout').tap();
+    await button('Aster Observatory').tap();
+    await page.locator('#choose-observatory-moth').tap();
+    const run = (await save()).expedition;
+    assert.equal(run.site, 'observatory');
+    assert.equal(run.operative, 'moth');
+    await button('Gear').tap();
+    assert.ok(await page.locator('[data-gadget="softstep"]').isEnabled());
+    await button('Close').tap();
+
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, run.site);
+      assert.equal(await page.locator('body').getAttribute('data-site'), 'observatory');
+      const layout = await page.locator('.actions').evaluate(actions => ({
+        bottom: actions.getBoundingClientRect().bottom, viewport: innerHeight,
+        tile: document.querySelector('#tiles button').getBoundingClientRect().width, width: document.documentElement.scrollWidth,
+      }));
+      assert.ok(layout.bottom <= layout.viewport, `${room.name}: controls reach ${layout.bottom}px in ${layout.viewport}px`);
+      assert.ok(layout.tile >= 44, `${room.name}: ${layout.tile}px touch targets`);
+      assert.equal(layout.width, 320, 'no horizontal overflow');
+      const forecast = room.pressurePlates.filter(plate => plateArmed(plate, 1)).map(plate => plate.tile).sort((a, b) => a - b);
+      assert.deepEqual(await armed(), forecast);
+      if (floor === 2) {
+        const checkpoint = (await save()).expedition;
+        await page.reload();
+        await page.getByText('Floor 3 of 3', { exact: true }).waitFor();
+        assert.deepEqual((await save()).expedition, checkpoint);
+        assert.deepEqual(await armed(), forecast);
+        assert.equal(await page.locator('#target').textContent(), 'All relics (0/2)');
+      }
+      await playRoute(page, room, true);
+      assert.equal((await save()).expedition.state.alarm, 0);
+      if (floor < 2) await button('Go deeper').tap();
+    }
+    await button('Extract').tap();
+    const { profile } = await save();
+    assert.equal(profile.collection['The Aster Sphere'], 1);
+    assert.equal(profile.collection['Crown of the Zenith'], 1);
+    await button('Collection').tap();
+    await button('Display The Aster Sphere').waitFor();
+    console.log('Observatory touchscreen route, pressure forecast, reload, and vault relic collection verified.');
+  } finally { await context.close(); }
+}
+
 async function playShiftCheckpoint(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -1160,6 +1215,7 @@ try {
     await playCasino(engine);
     await playPalace(engine);
     await playMeridian(engine);
+    await playObservatory(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
@@ -1180,6 +1236,7 @@ try {
       await playCasino(engine);
       await playPalace(engine);
       await playMeridian(engine);
+      await playObservatory(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);

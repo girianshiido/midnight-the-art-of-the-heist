@@ -16,11 +16,12 @@ export type Kit = {
   delay: number;
   turned: boolean;
 };
-export type TreasureKind = 'diamond' | 'scarab' | 'cameo' | 'idol' | 'ruby' | 'mask';
+export type TreasureKind = 'diamond' | 'scarab' | 'cameo' | 'idol' | 'ruby' | 'mask' | 'sphere';
 export type Treasure = { tile: number; name: string; kind: TreasureKind; value: number; target?: true };
 export type PatrolStep = { tile: number; facing: Direction };
 export type Mirror = { tile: number; slash: boolean };
 export type Shutter = { between: readonly [number, number]; open: readonly boolean[] };
+export type PressurePlate = { tile: number; armed: readonly boolean[] };
 export type SecurityDevice =
   | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[]; track?: readonly number[] }
   | { kind: 'laser'; tile: number; range: number; facing: Direction; pulse: readonly boolean[] };
@@ -42,6 +43,7 @@ export type Room = {
   meridian?: true;
   mirrors?: readonly Mirror[];
   shutters?: readonly Shutter[];
+  pressurePlates?: readonly PressurePlate[];
   shadows?: readonly number[];
   creaks?: readonly number[];
   passage?: readonly [number, number];
@@ -66,7 +68,7 @@ export type GameState = {
   reason: 'collision' | 'alarm' | 'time' | null;
 };
 export type TurnEvent = { type: 'loot'; treasure: Treasure } | {
-  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
+  type: 'locked' | 'opened' | 'seen' | 'camera' | 'laser' | 'creak' | 'pressure' | 'escaped' | 'captured' | 'relay' | 'passage' | 'mirror' | Gadget;
 };
 export type Verdict = { turns: number; medals: number; loot: number };
 
@@ -115,6 +117,10 @@ export function guardsAt(room: Room, state: GameState, offset: 0 | 1 = 0): Patro
 
 export function shutterOpen(shutter: Shutter, turn: number): boolean {
   return shutter.open[turn % shutter.open.length];
+}
+
+export function plateArmed(plate: PressurePlate, turn: number): boolean {
+  return plate.armed[turn % plate.armed.length];
 }
 
 function shutterBlocks(room: Room, from: number, to: number, turn: number): boolean {
@@ -183,7 +189,8 @@ export function turnPhase(room: Room, turn: number, stage = 0): string {
   return [turn % room.patrol.length, ...securityDevices(room, stage).flatMap(device =>
     device.kind === 'camera' ? [turn % device.scan.length, ...(device.track?.length ? [turn % device.track.length] : [])]
       : [turn % device.pulse.length],
-  ), ...(room.extraPatrols ?? []).map(patrol => turn % patrol.length), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length)].join(':');
+  ), ...(room.extraPatrols ?? []).map(patrol => turn % patrol.length), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length),
+  ...(room.pressurePlates ?? []).map(plate => turn % plate.armed.length)].join(':');
 }
 
 export function hasTarget(room: Room, state: Pick<GameState, 'carried' | 'coreStage'>): boolean {
@@ -225,7 +232,7 @@ export function destination(room: Room, state: GameState, action: Action): numbe
   }
   if (action.type !== 'move' && action.type !== 'wait' && !state.kit?.charges[action.type]) return;
   if (action.type === 'jam' && (!securityDevices(room, state.coreStage).length || state.relayOff)) return;
-  if (action.type === 'softstep' && !room.creaks?.length) return;
+  if (action.type === 'softstep' && !room.creaks?.length && !room.pressurePlates?.length) return;
   if (action.type === 'replica' && !replicaTarget(room, state)) return;
   if (!('direction' in action)) return state.player;
   const tile = tileAt(state.player, action.direction, action.type === 'blink' ? 2 : 1);
@@ -291,11 +298,13 @@ export function takeTurn(room: Room, previous: GameState, action: Action): { sta
     const laser = beams.laser.includes(player);
     const camera = !state.kit?.smoke && beams.camera.includes(player);
     const watched = !state.kit?.smoke && guards.some(guard => sight(room, guard, state.turn, state.mirrorsTurned).includes(player));
-    const creak = player !== previous.player && !previous.kit?.softstep && room.creaks?.includes(player);
-    if (laser || camera || watched || creak) {
+    const audibleEntry = player !== previous.player && !previous.kit?.softstep;
+    const creak = audibleEntry && room.creaks?.includes(player);
+    const pressure = audibleEntry && room.pressurePlates?.some(plate => plate.tile === player && plateArmed(plate, state.turn));
+    if (laser || camera || watched || creak || pressure) {
       const limit = room.alarmLimit ?? ALARM_LIMIT;
       state.alarm = Math.min(limit, state.alarm + 2);
-      events.push({ type: laser ? 'laser' : camera ? 'camera' : creak ? 'creak' : 'seen' });
+      events.push({ type: laser ? 'laser' : camera ? 'camera' : pressure ? 'pressure' : creak ? 'creak' : 'seen' });
       if (state.alarm === limit) state.reason = 'alarm';
     }
   }

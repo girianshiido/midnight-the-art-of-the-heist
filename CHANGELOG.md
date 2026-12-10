@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 — Aster Observatory
+
+- The seventh venue has three floors, six relics, and an illustrated Art Deco observatory. Two guards protect the Aster Sphere and Crown of the Zenith in the Orrery Vault.
+- Clockwork plates rise and fall on separate cycles. Raised disks forecast a ring on entry. The Moth can silence two landings with Softstep, or you can time a crossing between pulses.
+
 ## 0.19.0 — Save backups
 
 - **Save data** in the field guide exports a JSON backup of active heists, progress, records, relics, and settings. Imports are checked before you can confirm replacement.
