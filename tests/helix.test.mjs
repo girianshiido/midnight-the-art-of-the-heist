@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanCircuit, helix } from '../src/content/helix.ts';
-import { electronicSight, hasTarget, startRoom, takeTurn } from '../src/core/engine.ts';
+import { meridian } from '../src/content/meridian.ts';
+import { DIRECTIONS, electronicSight, hasTarget, securityOrigin, startRoom, takeTurn, tileAt, turnPhase } from '../src/core/engine.ts';
 import { canDescend, cleanEscapeExists, floorsFor, roomForFloor, secureExpedition, startExpedition } from '../src/core/expedition.ts';
 
 const room = {
@@ -16,6 +17,33 @@ const room = {
   treasures: [{ tile: 23, name: 'Jewel', kind: 'diamond', target: true, value: 100 }],
 };
 const state = () => ({ ...startRoom(room), kit: { charges: { smoke: 1, decoy: 0, blink: 1, jam: 1 }, smoke: 0, jam: 0, delay: 0, turned: false } });
+
+test('a moving searchlight resolves and forecasts from its next stop', () => {
+  const searchlight = { kind: 'camera', tile: 0, range: 3, track: [0, 1, 2, 1], scan: ['south'] };
+  const moving = { ...room, walls: [], relay: undefined, security: [searchlight] };
+  assert.notEqual(turnPhase(moving, 0), turnPhase(moving, 1));
+  assert.equal(securityOrigin(searchlight, 1), 1);
+  assert.deepEqual(electronicSight(moving, 0, false).camera, [5, 10, 15]);
+  assert.deepEqual(electronicSight(moving, 1, false).camera, [6, 11, 16]);
+  assert.equal(takeTurn(moving, { ...state(), player: 6 }, { type: 'wait' }).state.alarm, 2);
+  assert.equal(takeTurn(moving, { ...state(), player: 6 }, { type: 'jam' }).state.alarm, 0);
+});
+
+test('Meridian originals and 96 seeded floors preserve connected rails and clean routes', () => {
+  for (const [floor, original] of meridian.entries()) {
+    assert.ok(cleanEscapeExists(original), original.name);
+    for (let seed = 0; seed < 32; seed++) {
+      const generated = roomForFloor(seed, floor, 'meridian');
+      assert.equal(generated.id, original.id);
+      assert.equal(generated.allLoot, original.allLoot);
+      assert.ok(cleanEscapeExists(generated), `${original.name} · ${seed}`);
+      for (const device of generated.security.filter(device => device.kind === 'camera')) {
+        assert.ok(device.track.every((tile, index) => !generated.walls.includes(tile)
+          && DIRECTIONS.some(direction => tileAt(tile, direction) === device.track[(index + 1) % device.track.length])));
+      }
+    }
+  }
+});
 
 test('the next security cycle stops at pillars and overlapping detections add two alarm', () => {
   assert.deepEqual(electronicSight(room, 1, false), { camera: [6, 11, 16], laser: [6] });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0 — Meridian Terminal
+
+- A new three-floor station expedition begins in the Lantern Concourse and ends in the Signal Vault. Six relics join the collection.
+- Rail-mounted searchlights move by one tile each turn. The board forecasts the next stop and sweep. Both relics are needed to open the vault exit.
+
 ## 0.17.0 — Perfect Copy
 
 - Perfect Copy is a two-relic Imperial Museum contract that recruits the Forger on first extraction.

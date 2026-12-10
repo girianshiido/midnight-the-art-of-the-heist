@@ -5,6 +5,7 @@ import { helix } from '../content/helix';
 import { manor } from '../content/manor';
 import { casino } from '../content/casino';
 import { palace } from '../content/palace';
+import { meridian } from '../content/meridian';
 import { TRIAL_SITES, TRIALS, isTrial } from '../content/contracts';
 import { featuredRelic } from './replay';
 
@@ -39,6 +40,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
       ${!run && forgerUnlocked(profile) ? '<button class="action subtle" id="choose-forger" type="button">Museum as the Forger</button>' : ''}
       ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-palace" type="button">Palace of Masks</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-trials" type="button">Contract Board</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
+      ${run ? '' : '<button class="action subtle" id="select-meridian" type="button">Meridian Terminal</button>'}
       <button class="action subtle" id="show-collection" type="button">Collection</button>
       <button class="action subtle" id="show-records" type="button">Room Records</button>
       <button class="action subtle" id="show-heist-records" type="button">Heist Records</button>
@@ -92,6 +94,14 @@ export function lastCallPanel(profile: Profile): string {
     <button class="action subtle" id="back-casino" type="button">Back to Royal Casino</button></div>`;
 }
 
+export function meridianPanel(profile: Profile): string {
+  return `<p class="eyebrow">Three floors</p><h2 id="dialog-title">Meridian Terminal</h2>
+    <p>Follow the moving searchlights from the Lantern Concourse to the Signal Vault. Both relics are needed at the last exit.</p>
+    <ul class="gear-list"><li><button type="button" id="choose-meridian-ghost" autofocus><span><strong>The Ghost</strong><small>Use Smoke Veil to cross a searchlight beam.</small></span><i class="operative-marker" aria-hidden="true"></i></button></li>
+    <li><button type="button" id="choose-meridian-switch"><span><strong>The Switch</strong><small>Use Pulse Key to black out searchlights and the vault laser.</small></span><i class="operative-marker switch-marker" aria-hidden="true"></i></button></li>${forgerOption(profile)}</ul>
+    <div class="dialog-actions"><button class="action subtle" id="back-hideout" type="button">Back to Hideout</button></div>`;
+}
+
 export function trialPanel(profile: Profile): string {
   return `<h2 id="dialog-title">Contract Board</h2>
     <p>Each contract pays on the first extraction. Replays improve your record by lowering alarm, then turns.</p>
@@ -117,7 +127,7 @@ export function contractPanel(profile: Profile): string {
 export function collectionPanel(profile: Profile): string {
   return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Collection</h2>
     <p>${Object.keys(profile.collection).length} of ${MAX_RELICS} relics secured on expeditions.</p>
-    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
+    ${([{ places: [...rooms, TRIALS['perfect-copy'].room], label: 'Imperial Museum' }, { places: [...helix, TRIALS['argus-core'].room], label: 'Helix Bank' }, { places: manor, label: 'Blackwood Manor' }, { places: casino, label: 'Royal Casino' }, { places: palace, label: 'Palace of Masks' }, { places: meridian, label: 'Meridian Terminal' }]).map(({ places, label }) => `<section class="vault-gallery"><h3>${label}</h3>
       <ul class="vault-list">${places.flatMap(room => room.treasures).map(item => {
         const copies = profile.collection[item.name];
         const shown = profile.featured === item.name;

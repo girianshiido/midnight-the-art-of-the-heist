@@ -22,7 +22,7 @@ export type PatrolStep = { tile: number; facing: Direction };
 export type Mirror = { tile: number; slash: boolean };
 export type Shutter = { between: readonly [number, number]; open: readonly boolean[] };
 export type SecurityDevice =
-  | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[] }
+  | { kind: 'camera'; tile: number; range: number; scan: readonly (Direction | null)[]; track?: readonly number[] }
   | { kind: 'laser'; tile: number; range: number; facing: Direction; pulse: readonly boolean[] };
 export type Room = {
   id: string;
@@ -39,6 +39,7 @@ export type Room = {
   allLoot?: true;
   manor?: true;
   casino?: true;
+  meridian?: true;
   mirrors?: readonly Mirror[];
   shutters?: readonly Shutter[];
   shadows?: readonly number[];
@@ -156,6 +157,11 @@ export function securityFacing(device: SecurityDevice, turn: number): Direction 
     : device.pulse[turn % device.pulse.length] ? device.facing : null;
 }
 
+export function securityOrigin(device: SecurityDevice, turn: number): number {
+  const track = device.kind === 'camera' ? device.track : undefined;
+  return track?.length ? track[turn % track.length] : device.tile;
+}
+
 export function securityDevices(room: Room, stage = 0): readonly SecurityDevice[] {
   if (room.core && stage === 1) return room.core.lockdown;
   if (room.core && stage === 2) return [];
@@ -167,15 +173,16 @@ export function electronicSight(room: Room, turn: number, disabled: boolean, mir
   if (!disabled) {
     for (const device of securityDevices(room, stage)) {
       const facing = securityFacing(device, turn);
-      if (facing) beams[device.kind].push(...ray(room, { tile: device.tile, facing }, device.range, turn, mirrorsTurned));
+      if (facing) beams[device.kind].push(...ray(room, { tile: securityOrigin(device, turn), facing }, device.range, turn, mirrorsTurned));
     }
   }
   return beams;
 }
 
 export function turnPhase(room: Room, turn: number, stage = 0): string {
-  return [turn % room.patrol.length, ...securityDevices(room, stage).map(device =>
-    turn % (device.kind === 'camera' ? device.scan.length : device.pulse.length),
+  return [turn % room.patrol.length, ...securityDevices(room, stage).flatMap(device =>
+    device.kind === 'camera' ? [turn % device.scan.length, ...(device.track?.length ? [turn % device.track.length] : [])]
+      : [turn % device.pulse.length],
   ), ...(room.extraPatrols ?? []).map(patrol => turn % patrol.length), ...(room.shutters ?? []).map(shutter => turn % shutter.open.length)].join(':');
 }
 

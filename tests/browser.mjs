@@ -679,6 +679,51 @@ async function playPalace(browser) {
   } finally { await context.close(); }
 }
 
+async function playMeridian(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce',
+  });
+  const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+  const button = (page, name) => page.getByRole('button', { name, exact: true });
+  try {
+    const page = await context.newPage();
+    await openHeist(page);
+    await button(page, 'Hideout').tap();
+    await button(page, 'Meridian Terminal').tap();
+    await page.locator('#choose-meridian-switch').tap();
+    const run = (await save(page)).expedition;
+    assert.equal(run.site, 'meridian');
+    assert.equal(run.operative, 'switch');
+    for (let floor = 0; floor < 3; floor++) {
+      const room = roomForFloor(run.seed, floor, 'meridian');
+      assert.equal(await page.locator('body').getAttribute('data-site'), 'meridian');
+      assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
+      const marker = '#tiles [aria-label*="searchlight stops here next turn"]';
+      assert.equal(await page.locator(marker).count(), floor === 0 ? 1 : 2);
+      if (floor === 2) {
+        const checkpoint = (await save(page)).expedition;
+        const forecast = await page.locator(marker).evaluateAll(tiles => tiles.map(tile => tile.dataset.tile));
+        await page.reload();
+        await page.getByText('Floor 3 of 3', { exact: true }).waitFor();
+        assert.equal(await page.locator('#target').textContent(), 'All relics (0/2)');
+        assert.deepEqual((await save(page)).expedition, checkpoint);
+        assert.deepEqual(await page.locator(marker).evaluateAll(tiles => tiles.map(tile => tile.dataset.tile)), forecast);
+      }
+      await playRoute(page, room, true);
+      assert.equal((await save(page)).expedition.state.alarm, 0);
+      if (floor < 2) await button(page, 'Go deeper').tap();
+    }
+    await button(page, 'Extract').tap();
+    const { profile } = await save(page);
+    assert.equal(profile.collection['The Midnight Chronometer'], 1);
+    assert.equal(profile.collection['The Platinum Rail'], 1);
+    await button(page, 'Collection').tap();
+    await button(page, 'Display The Midnight Chronometer').waitFor();
+    console.log('Meridian touchscreen route, moving searchlight forecast, reload, and vault relic collection verified.');
+  } finally { await context.close(); }
+}
+
 async function playShiftCheckpoint(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -1035,6 +1080,7 @@ try {
     await playTour(engine);
     await playCasino(engine);
     await playPalace(engine);
+    await playMeridian(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
@@ -1053,6 +1099,7 @@ try {
       await playTour(engine);
       await playCasino(engine);
       await playPalace(engine);
+      await playMeridian(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);

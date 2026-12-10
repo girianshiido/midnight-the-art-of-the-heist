@@ -1,4 +1,4 @@
-import { SIZE, collected, hasTarget, mirrorSlash, securityDevices, securityFacing, shutterOpen, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
+import { SIZE, collected, hasTarget, mirrorSlash, securityDevices, securityFacing, securityOrigin, shutterOpen, type GameState, type PatrolStep, type Room, type TreasureKind } from '../core/engine';
 import type { Operative } from '../core/expedition';
 
 export type BoardFrame = {
@@ -9,7 +9,7 @@ export type BoardFrame = {
   moves: readonly number[];
   beams: { camera: readonly number[]; laser: readonly number[] };
   blackout: boolean;
-  scene: 'museum' | 'helix' | 'manor' | 'casino' | 'palace';
+  scene: 'museum' | 'helix' | 'manor' | 'casino' | 'palace' | 'meridian';
   operative?: Operative;
   usingPassage: boolean;
   blinking?: boolean;
@@ -68,6 +68,7 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, s
   const manor = scene === 'manor';
   const casino = scene === 'casino';
   const palace = scene === 'palace';
+  const meridian = scene === 'meridian';
   const [x, y] = center(tile);
   const rng = random(tile * 31 + 29627);
   const light = (tile + Math.floor(tile / 5)) % 2 === 0;
@@ -78,7 +79,8 @@ function floor(ctx: CanvasRenderingContext2D, tile: number, roomIndex: number, s
     ['#423443', '#271f30', '#362c3c', '#222237'],
     ['#364153', '#202c3b', '#2b394a', '#1a2934'],
   ];
-  const palette = palace ? ['#543c55', '#251e38', '#493450', '#211b32']
+  const palette = meridian ? ['#2d4d53', '#13232e', '#253b47', '#122633']
+    : palace ? ['#543c55', '#251e38', '#493450', '#211b32']
     : casino ? ['#185340', '#142c27', '#104137', '#0c2524']
     : manor ? ['#694937', '#34251f', '#573b2b', '#30221d']
     : bank ? ['#225051', '#132a30', '#1d3b43', '#11232c'] : palettes[roomIndex % palettes.length];
@@ -508,7 +510,21 @@ export class Board {
 
     const stage = frame.state.coreStage ?? 0;
     for (const device of securityDevices(room, stage)) {
-      const [x, y] = center(device.tile);
+      if (device.kind === 'camera' && device.track?.length) {
+        ctx.save();
+        ctx.strokeStyle = '#dbbd8473';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        device.track.forEach((tile, index) => {
+          const [x, y] = center(tile);
+          if (index === 0) ctx.moveTo(x + 27, y - 29);
+          else ctx.lineTo(x + 27, y - 29);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+      const [x, y] = center(securityOrigin(device, frame.state.turn + 1));
       const facing = frame.blackout ? null : securityFacing(device, frame.state.turn + 1);
       const edge = facing ? device.kind === 'camera' ? '#e5b7ff' : '#9debff' : '#809999';
       ctx.lineWidth = 1.5;

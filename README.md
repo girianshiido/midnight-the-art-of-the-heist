@@ -1,6 +1,6 @@
 # MIDNIGHT — The Art of the Heist
 
-A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, and the Palace of Masks. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
+A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, Palace of Masks, and Meridian Terminal. Start as the Ghost in the museum’s five-room campaign, from the Sapphire Gallery to the Crown Chamber.
 
 ## Play
 
@@ -70,6 +70,10 @@ Choose **Palace of Masks** in the Hideout. Three floors introduce mirrors that t
 
 The ballroom exit is covered by a continuous laser. Redirect it to extract quietly with **The Midnight Masque**. The Ghost and the Switch can both attempt the palace. Mirror positions are saved after every turn.
 
+## Meridian Terminal
+
+Open **Meridian Terminal** in the Hideout. Three floors introduce moving searchlights, starting with a single rail and ending with two searchlights and a pulsed laser. Dashed rails show their paths. Violet tiles mark the next sweep. Smoke Veil hides you from the searchlights, and the Switch’s Pulse Key blacks out all electronics. Both relics are required in the Signal Vault.
+
 ## Contract Board
 
 Find fixed, single-room trials in the Hideout. Bring every relic to the exit.
@@ -119,4 +123,4 @@ In the repository’s **Settings → Pages**, select **GitHub Actions** as the s
 
 ## Assets
 
-The Imperial Museum, Helix Bank, Blackwood Manor, the Hideout, Royal Casino, and Palace of Masks backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.
+The Imperial Museum, Helix Bank, Blackwood Manor, the Hideout, Royal Casino, Palace of Masks, and Meridian Terminal backdrops are original generated illustrations optimized as WebP. The emblem, Canvas board art, and Web Audio score and effects were created for MIDNIGHT. The interface uses system fonts.

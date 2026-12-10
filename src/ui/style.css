@@ -51,6 +51,11 @@ body[data-site='palace'] {
   --line: #c4a4b86a;
   --gold: #f0d7b1;
 }
+body[data-site='meridian'] {
+  --scene-image: url('./meridian-terminal.webp');
+  --line: #849f9b72;
+  --gold: #f0d7a4;
+}
 .swatch.mirror { border: 1px solid #d5c9f3; background: linear-gradient(135deg, #342c53 42%, #d5c9f3 44% 57%, #342c53 59%); }
 .swatch.shadow { background: #192b44; border: 1px dashed #b3bde5; }
 .swatch.creak { background: repeating-linear-gradient(124deg, #6a402b 0 4px, #f3b77b 4px 5px, #6a402b 5px 8px); }

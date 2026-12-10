@@ -1,5 +1,9 @@
 # Game design
 
+## Meridian Terminal
+
+Rail-mounted searchlights compute their origin and beam direction on independent cycles. The board predicts both next-turn values, and the turn resolver uses the same origin. The procedural generator transforms the rails with their room and reserves all rail tiles against added pillars. The Signal Vault requires both relics. This station is available as its own expedition. Existing Daily Heist and Night Shift schedules retain their itineraries.
+
 ## Imperial Museum
 
 Phase 1 is a fixed five-room campaign. The Ghost has one action each turn. The guard follows a deterministic cycle, moves after the player, and can also turn in place. Detection uses the next guard position and facing. A pillar terminates the two-tile forward sightline. Contact is checked after both figures have moved. Entering the square the guard has left only triggers detection if it falls in the new sightline.
