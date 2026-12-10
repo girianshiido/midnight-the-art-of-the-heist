@@ -12,7 +12,7 @@ import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { createTutorial } from './ui/tutorial';
 import { playTurn, syncAudio } from './audio/score';
-import { load, persist, unlockIndex } from './persistence/save';
+import { exportBackup, importBackup, load, newSave, persist, unlockIndex, type Save } from './persistence/save';
 import { watchInstall } from './persistence/install';
 import { watchUpdate } from './persistence/update';
 
@@ -88,13 +88,17 @@ element('close').innerHTML = icon('close');
 element('wait').querySelector('.action-icon')!.innerHTML = icon('wait');
 element('rooms').querySelector('.action-icon')!.innerHTML = icon('rooms');
 
-function saveNow() {
+function syncSaveState() {
   const run = activeRun();
   if (run) run.state = state;
   else {
     save.roomId = room.id;
     save.state = state;
   }
+}
+
+function saveNow() {
+  syncSaveState();
   const saved = persist(save);
   if (!saved) element('signal').textContent += ' Progress cannot be saved on this browser.';
   return saved;
@@ -738,6 +742,78 @@ function showTutorial() {
   tutorial.start(element('tutorial'));
 }
 
+function confirmSaveChange(replacement: Save, change: 'import' | 'reset') {
+  const importing = change === 'import';
+  showDialog(`<p class="eyebrow">Save data</p><h2 id="dialog-title">${importing ? 'Replace this save?' : 'Reset all progress?'}</h2>
+    <p>${importing
+      ? 'This backup will replace your campaign progress, expedition, collection, records, and settings on this device.'
+      : 'Your campaign progress, expedition, collection, and records will be erased. Audio and motion settings will be kept.'}</p>
+    <p role="status" id="save-status"></p>
+    <div class="dialog-actions">
+      <button class="action subtle" id="cancel-save-change" type="button" autofocus>Cancel</button>
+      <button class="action primary" id="confirm-save-change" type="button">${importing ? 'Replace save' : 'Reset progress'}</button>
+    </div>`);
+  element('cancel-save-change').addEventListener('click', showSaveData);
+  const confirm = element<HTMLButtonElement>('confirm-save-change');
+  confirm.addEventListener('click', () => {
+    if (!persist(replacement)) {
+      element('save-status').textContent = 'Could not write to browser storage. Your current save is still intact.';
+      return;
+    }
+    confirm.disabled = true;
+    history.replaceState({ midnightScreen: 'title' }, '');
+    location.reload();
+  });
+}
+
+function showSaveData() {
+  showDialog(`<p class="eyebrow">MIDNIGHT</p><h2 id="dialog-title">Save data</h2>
+    <p>Keep a JSON copy of your progress and settings. You can import it on this device or another one.</p>
+    <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    <p role="status" id="save-status"></p>
+    <div class="dialog-actions">
+      <button class="action primary" id="backup-export" type="button">Export backup</button>
+      <button class="action subtle" id="backup-import" type="button">Import backup</button>
+      <button class="action subtle" id="reset-progress" type="button">Reset progress</button>
+      <button class="action subtle" id="back-to-guide" type="button">Back to field guide</button>
+    </div>`);
+  const status = element('save-status');
+  const picker = element<HTMLInputElement>('backup-file');
+  const importButton = element<HTMLButtonElement>('backup-import');
+  element('backup-export').addEventListener('click', () => {
+    syncSaveState();
+    const url = URL.createObjectURL(new Blob([exportBackup(save)], { type: 'application/json' }));
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = `MIDNIGHT-backup-${dayKey()}.json`;
+    dialog.append(download);
+    download.click();
+    download.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    status.textContent = 'Backup download started.';
+  });
+  importButton.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const file = picker.files?.[0];
+    if (!file) return;
+    picker.value = '';
+    importButton.disabled = true;
+    status.textContent = 'Reading backup…';
+    try {
+      const backup = importBackup(await file.text());
+      if (!picker.isConnected || !dialog.open) return;
+      if (backup) confirmSaveChange(backup, 'import');
+      else status.textContent = 'This file is not a valid MIDNIGHT backup for this version.';
+    } catch {
+      status.textContent = 'Could not read the backup file.';
+    } finally {
+      importButton.disabled = false;
+    }
+  });
+  element('reset-progress').addEventListener('click', () => confirmSaveChange(newSave(save.settings), 'reset'));
+  element('back-to-guide').addEventListener('click', guide);
+}
+
 function guide() {
   showDialog(`<p class="eyebrow">The Ghost</p><h2 id="dialog-title">Field guide</h2>
     <ol class="guide">
@@ -757,6 +833,7 @@ function guide() {
       <label class="volume"><span>Sound effects volume</span><input id="effectsVolume" type="range" min="0" max="100" value="${save.settings.effectsVolume}"><output for="effectsVolume">${save.settings.effectsVolume}%</output></label>
       <label><input id="motion" type="checkbox" ${save.settings.motion ? 'checked' : ''}> Animate moves</label>
       <button class="action subtle" id="guide-tutorial" type="button">Play tutorial</button>
+      <button class="action subtle" id="guide-saves" type="button">Save data</button>
       ${checkUpdate ? '<button class="action subtle" id="guide-updates" type="button">Check for updates</button>' : ''}
     </div>`);
   element<HTMLInputElement>('music').addEventListener('change', event => {
@@ -781,6 +858,7 @@ function guide() {
   }
   document.getElementById('guide-updates')?.addEventListener('click', showUpdate);
   element('guide-tutorial').addEventListener('click', showTutorial);
+  element('guide-saves').addEventListener('click', showSaveData);
 }
 
 element('close').addEventListener('click', () => dialog.close());

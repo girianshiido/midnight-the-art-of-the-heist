@@ -992,6 +992,80 @@ async function playTitleAndAudio(browser) {
   } finally { await context.close(); }
 }
 
+async function playBackups(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 320, height: 568 } });
+  try {
+    const page = await context.newPage();
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+    const panel = page.getByRole('dialog');
+    const button = name => panel.getByRole('button', { name, exact: true });
+    const openSaveData = async () => {
+      await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
+      await button('Save data').tap();
+    };
+    const selectBackup = buffer => page.locator('#backup-file').setInputFiles({
+      name: 'backup.json', mimeType: 'application/json', buffer,
+    });
+
+    await openHeist(page);
+    await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
+    await openSaveData();
+    const first = await saved();
+    assert.equal(first.state.turn, 1);
+    const downloading = page.waitForEvent('download');
+    await button('Export backup').tap();
+    const download = await downloading;
+    assert.match(download.suggestedFilename(), /^MIDNIGHT-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const backup = await readFile(await download.path());
+    assert.deepEqual(JSON.parse(backup).save, first);
+
+    await button('Back to field guide').tap();
+    await page.locator('#musicVolume').fill('37');
+    await button('Close').tap();
+    await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
+    await openSaveData();
+    const second = await saved();
+    assert.equal(second.state.turn, 2);
+    assert.equal(second.settings.musicVolume, 37);
+    await selectBackup(Buffer.from('{'));
+    await panel.getByText('This file is not a valid MIDNIGHT backup for this version.', { exact: true }).waitFor();
+    assert.deepEqual(await saved(), second);
+    await selectBackup(backup);
+    await panel.getByRole('heading', { name: 'Replace this save?' }).waitFor();
+    assert.ok(await button('Cancel').evaluate(element => element === document.activeElement));
+    await button('Cancel').tap();
+    assert.deepEqual(await saved(), second);
+    await selectBackup(backup);
+    const restored = page.waitForEvent('load');
+    await button('Replace save').tap();
+    await restored;
+    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByText('Turn 01', { exact: true }).waitFor();
+    assert.deepEqual(await saved(), first);
+
+    await openSaveData();
+    await button('Back to field guide').tap();
+    await page.locator('#effectsVolume').fill('54');
+    await button('Save data').tap();
+    await button('Reset progress').tap();
+    await panel.getByRole('heading', { name: 'Reset all progress?' }).waitFor();
+    await button('Cancel').tap();
+    assert.equal((await saved()).state.turn, 1);
+    await button('Reset progress').tap();
+    const reset = page.waitForEvent('load');
+    await button('Reset progress').tap();
+    await reset;
+    await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    const snapshot = await saved();
+    assert.deepEqual(snapshot.profile, { bank: 0, escapes: 0, collection: {} });
+    assert.deepEqual(snapshot.records, {});
+    assert.equal(snapshot.state, undefined);
+    assert.equal(snapshot.expedition, undefined);
+    assert.equal(snapshot.settings.effectsVolume, 54);
+    console.log('Save data exports a JSON file, checks imports before replacement, and preserves settings on reset.');
+  } finally { await context.close(); }
+}
+
 async function playTutorial(browser) {
   const context = await browser.newContext({ ...iphone, viewport: { width: 375, height: 550 }, reducedMotion: 'reduce' });
   try {
@@ -1092,6 +1166,7 @@ try {
     await playInstall(engine);
     await playNativeInstall(engine);
     await playTitleAndAudio(engine);
+    await playBackups(engine);
     await playTutorial(engine);
     await playUpdate(engine);
   } finally { await engine.close(); }
@@ -1109,6 +1184,7 @@ try {
       await playTrialContracts(engine);
       await playDailyPassage(engine);
       await playInstall(engine);
+      await playBackups(engine);
       await playTutorial(engine);
     } finally { await engine.close(); }
   }

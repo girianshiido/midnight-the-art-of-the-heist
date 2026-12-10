@@ -20,6 +20,10 @@ Select **Install** in the header to open the browser’s install prompt. On iPho
 
 The installed app’s **Update** button checks for a newer build and turns gold when one is ready. You can also choose **Check for updates** in the field guide. Select **Update game** to save the current turn and reload, or **Keep playing** to apply it later.
 
+## Backups
+
+Open **Field guide → Save data** and select **Export backup** to download a JSON file with your progress and settings. Select **Import backup** on the same device or another one, choose the file, and confirm **Replace save** after it passes the check. **Reset progress** clears the campaign, expedition, collection, and records after confirmation and keeps your audio and motion settings.
+
 ## Sound
 
 The field guide has separate **Music volume** and **Sound effects volume** controls. **After Hours** plays on the title screen, **Under Glass** plays during a heist, and **Lights Out** briefly takes over on defeat. All three are rendered with FluidSynth and MuseScore General HQ, with Ogg and AAC versions for browser playback. Regenerate them with `python3 scripts/render-score.py /path/to/your/soundfont.sf2` using FluidSynth and FFmpeg.

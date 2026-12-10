@@ -1,12 +1,14 @@
-import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine';
-import { rooms } from '../content/rooms';
-import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts';
-import { OPERATIVES, SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition';
+import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine.ts';
+import { rooms } from '../content/rooms.ts';
+import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts.ts';
+import { OPERATIVES, SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition.ts';
 
 const KEY = 'midnight:imperial-museum';
+const SAVE_VERSION = 12;
+const BACKUP_FORMAT = 'midnight:backup';
 export type Settings = { sound: boolean; music: boolean; motion: boolean; musicVolume: number; effectsVolume: number };
 export type Save = {
-  version: 12;
+  version: typeof SAVE_VERSION;
   roomId: string;
   state?: GameState;
   records: Record<string, Verdict>;
@@ -91,17 +93,18 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
   return true;
 }
 
-export function load(): Save {
-  const empty: Save = {
-    version: 12, roomId: rooms[0].id, records: {},
-    settings: { sound: false, music: true, motion: true, musicVolume: 60, effectsVolume: 80 },
+export function newSave(settings?: Settings): Save {
+  return {
+    version: SAVE_VERSION, roomId: rooms[0].id, records: {},
+    settings: settings ? { ...settings } : { sound: false, music: true, motion: true, musicVolume: 60, effectsVolume: 80 },
     mode: 'campaign', profile: { bank: 0, escapes: 0, collection: {} },
   };
+}
+
+function decodeSave(value: Stored): Save {
+  const empty = newSave();
+  if (!integer(value?.version, 1, SAVE_VERSION)) return empty;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return empty;
-    const value = JSON.parse(raw) as Stored;
-    if (!integer(value.version, 1, 12)) return empty;
     for (const room of rooms) {
       const entry = value.records?.[room.id];
       if (entry && integer(entry.turns) && integer(entry.medals, 0, 3) && integer(entry.loot)) empty.records[room.id] = entry;
@@ -161,6 +164,41 @@ export function load(): Save {
     return empty;
   } catch {
     return empty;
+  }
+}
+
+export function load(): Save {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return decodeSave(JSON.parse(raw) as Stored);
+  } catch {
+    // Start with an empty profile if the browser blocks storage or the saved JSON is unreadable.
+  }
+  return newSave();
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object'
+    || Array.isArray(left) !== Array.isArray(right)) return false;
+  const entries = Object.entries(left);
+  return entries.length === Object.keys(right).length && entries.every(([key, value]) =>
+    Object.hasOwn(right, key) && sameJson(value, (right as Record<string, unknown>)[key]));
+}
+
+export function exportBackup(save: Save): string {
+  return JSON.stringify({ format: BACKUP_FORMAT, version: 1, save }, null, 2);
+}
+
+export function importBackup(text: string): Save | undefined {
+  try {
+    const backup = JSON.parse(text) as { format?: unknown; version?: unknown; save?: Stored };
+    if (backup?.format !== BACKUP_FORMAT || backup.version !== 1 || backup.save?.version !== SAVE_VERSION) return;
+    const canonical = decodeSave(backup.save);
+    // Startup can recover partial saves. Imports run only when the whole snapshot survives validation.
+    if (sameJson(backup.save, canonical)) return canonical;
+  } catch {
+    // Malformed files never replace the current save.
   }
 }
 

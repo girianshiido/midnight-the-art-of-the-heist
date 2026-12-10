@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 — Save backups
+
+- **Save data** in the field guide exports a JSON backup of active heists, progress, records, relics, and settings. Imports are checked before you can confirm replacement.
+- **Reset progress** asks for confirmation, then clears the profile and active heist. Audio and motion settings are kept.
+
 ## 0.18.0 — Meridian Terminal
 
 - A new three-floor station expedition begins in the Lantern Concourse and ends in the Signal Vault. Six relics join the collection.
