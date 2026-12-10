@@ -189,7 +189,7 @@ export function gearPanel(room: Room, run: Expedition): string {
       const detail = gadget === 'decoy' ? `${gear[gadget].detail} The ${room.extraPatrols?.length ? 'copper guard' : 'guard'} will face ${decoyStep.facing}.`
         : replica ? `Swap ${replica.name} at ${tileName(replica.tile)}. ${gear.replica.detail}` : gear[gadget].detail;
       const restriction = gadget === 'jam' && (!room.security?.length || state.relayOff) ? 'No devices'
-        : gadget === 'softstep' && !room.creaks?.length && !room.pressurePlates?.length ? 'No noisy floor'
+        : gadget === 'softstep' && !room.creaks?.length && !room.pressurePlates?.length ? 'No creaking boards'
         : gadget === 'replica' && !replica ? 'Out of reach' : '';
       return `<li><button type="button" data-gadget="${gadget}" ${charge && !restriction ? '' : 'disabled'}>
         <span><strong>${gear[gadget].title}</strong><small>${detail}</small></span><span class="gear-charge">${!charge ? 'Spent' : restriction || '1 charge'}</span>
