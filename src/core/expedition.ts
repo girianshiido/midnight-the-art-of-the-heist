@@ -18,7 +18,7 @@ export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, ...me
   TRIALS['perfect-copy'].room].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'nocturne', 'night-shift', ...TRIAL_SITES] as const;
+export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'atlas-tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'nocturne', 'night-shift', ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
 export type DailySite = 'daily' | 'daily-circuit';
 export const OPERATIVES = ['ghost', 'switch', 'moth', 'forger'] as const;
@@ -40,7 +40,7 @@ export type Profile = {
   helixClears?: number; contractClears?: number;
   bestLastCall?: number;
   trialBests?: Partial<Record<TrialSite, TrialRecord>>;
-  dailyBests?: Record<string, number>; dailyCircuitBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; featured?: string;
+  dailyBests?: Record<string, number>; dailyCircuitBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; bestAtlasTour?: TourRecord; featured?: string;
 };
 
 export const SHIFT_ROUTE = ['museum', 'helix', 'manor', 'casino', 'palace'] as const;
@@ -60,6 +60,30 @@ export const TOUR_KEYS = [
   { site: 'helix', relic: helix[2].treasures[0] },
   { site: 'manor', relic: manor[2].treasures[0] },
 ] as const;
+
+export const ATLAS = ([
+  { site: 'museum', room: rooms[0], tier: 0 },
+  { site: 'helix', room: helix[2], tier: 2 },
+  { site: 'manor', room: manor[2], tier: 2 },
+  { site: 'casino', room: casino[2], tier: 2 },
+  { site: 'palace', room: palace[2], tier: 2 },
+  { site: 'meridian', room: meridian[2], tier: 2 },
+  { site: 'observatory', room: observatory[2], tier: 2 },
+  { site: 'nocturne', room: nocturne[2], tier: 2 },
+] as const).map(({ site, room, tier }) => ({ site, room, tier, relic: room.treasures.find(item => item.target)! }));
+
+export function atlasCount(profile: Profile): number {
+  return ATLAS.filter(({ relic }) => (profile.collection[relic.name] ?? 0) > 0).length;
+}
+
+export function atlasUnlocked(profile: Profile): boolean {
+  return atlasCount(profile) === ATLAS.length;
+}
+
+export function expeditionRecordKey(site?: Site): 'bestTour' | 'bestAtlasTour' | undefined {
+  if (site === 'tour') return 'bestTour';
+  if (site === 'atlas-tour') return 'bestAtlasTour';
+}
 
 export const TOUR_ROUTE: readonly {
   site: 'museum' | 'helix' | 'manor'; tier: number; label: string; rule?: 'sealed-relay' | 'all-loot';
@@ -119,6 +143,7 @@ export function dailyBest(profile: Profile, day: string, site: DailySite = 'dail
 export function floorsFor(site?: Site): number {
   if (endlessSite(site)) return Infinity;
   if (site === 'tour') return TOUR_ROUTE.length;
+  if (site === 'atlas-tour') return ATLAS.length;
   return isTrial(site) || sealedKit(site) ? 1 : FLOOR_COUNT;
 }
 
@@ -143,6 +168,7 @@ export function siteName(site?: Site): string {
     case 'endless':
     case 'night-shift': return 'Night Shift';
     case 'tour': return 'The Grand Tour';
+    case 'atlas-tour': return 'The Midnight Circuit';
     default: return 'Imperial Museum';
   }
 }
@@ -324,6 +350,10 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     }
     return room;
   }
+  if (site === 'atlas-tour') {
+    const { site: venue, tier } = ATLAS[floor];
+    return roomForFloor((seed ^ Math.imul(floor + 1, 0x85ebca6b)) >>> 0, tier, venue);
+  }
   if (site === 'tour') {
     const stop = TOUR_ROUTE[floor];
     const floorSeed = (seed ^ Math.imul(floor + 1, 0x85ebca6b)) >>> 0;
@@ -378,7 +408,7 @@ function newExpedition(seed: number, site: Site, operative: Operative): Expediti
   };
   const state = startRoom(roomForFloor(seed, 0, site));
   state.kit = { charges, smoke: 0, jam: 0, softstep: 0, delay: 0, turned: false };
-  return { seed, site, operative, floor: 0, masks: [], state, ...(site === 'tour' ? { tourTurns: 0 } : {}) };
+  return { seed, site, operative, floor: 0, masks: [], state, ...(expeditionRecordKey(site) ? { tourTurns: 0 } : {}) };
 }
 
 export function startExpedition(seed: number, site: Exclude<Site, DailySite> = 'museum', operative: Operative = 'ghost'): Expedition {
@@ -467,12 +497,13 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
       updated[key] = { floors, loot: haul.value };
     }
   }
-  if (run.site === 'tour' && !canDescend(run)) {
+  const recordKey = expeditionRecordKey(run.site);
+  if (recordKey && !canDescend(run)) {
     const record = { loot: haul.value, alarm: run.state.alarm, turns: (run.tourTurns ?? 0) + run.state.turn };
-    const best = profile.bestTour;
+    const best = profile[recordKey];
     if (!best || record.loot > best.loot || (record.loot === best.loot &&
       (record.alarm < best.alarm || (record.alarm === best.alarm && record.turns < best.turns)))) {
-      updated.bestTour = record;
+      updated[recordKey] = record;
     }
   }
   return updated;

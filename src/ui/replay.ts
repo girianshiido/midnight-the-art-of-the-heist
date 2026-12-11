@@ -1,4 +1,4 @@
-import { SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, forgerUnlocked, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
+import { ATLAS, OPERATIVES, atlasCount, atlasUnlocked, operativeNames, SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, forgerUnlocked, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -70,6 +70,29 @@ export function tourPanel(profile: Profile): string {
     <div class="dialog-actions">${back}</div>`;
 }
 
+export function atlasPanel(profile: Profile, running: boolean): string {
+  const count = atlasCount(profile);
+  const next = ATLAS.find(({ relic }) => !profile.collection[relic.name]);
+  return `<p class="eyebrow">The Hideout</p><h2 id="dialog-title">Heist Atlas</h2>
+    <p class="atlas-tally"><strong>${count} / ${ATLAS.length}</strong> signature relics secured</p>
+    <p>${next ? 'Secure one signature relic from each venue to unlock The Midnight Circuit.' : 'The Midnight Circuit is open. Take one kit through all eight venues.'}</p>
+    ${running ? '<p>Finish your current expedition to start another.</p>' : ''}
+    <ol class="atlas-list">${ATLAS.map(stop => {
+      const { site, room, relic } = stop;
+      const secured = Boolean(profile.collection[relic.name]);
+      return `<li><button type="button" class="atlas-stop" data-atlas-site="${site}" ${running ? 'disabled' : ''}>
+        <span class="relic-display" data-kind="${relic.kind}" aria-hidden="true"></span>
+        <span><strong>${siteName(site)}</strong><small>${room.name} · ${relic.name}</small></span>
+        <span class="key-status ${secured ? 'secured' : ''}">${secured ? 'Secured' : next === stop ? 'Next lead' : 'Open'}</span>
+      </button></li>`;
+    }).join('')}</ol>
+    ${atlasUnlocked(profile) ? `<section class="replay-records"><h3>The Midnight Circuit</h3>
+      <p>${profile.bestAtlasTour ? tourScore(profile.bestAtlasTour) : 'Extract on floor eight to set a record. Alarm and charges carry between venues.'}</p>
+      ${running ? '' : `<div class="dialog-actions">${OPERATIVES.filter(operative => operative !== 'forger' || forgerUnlocked(profile))
+        .map(operative => `<button class="action subtle" type="button" data-atlas-crew="${operative}">${operativeNames[operative]}</button>`).join('')}</div>`}</section>` : ''}
+    <div class="dialog-actions">${back}</div>`;
+}
+
 export function recordsPanel(profile: Profile): string {
   const best = profile.bestNightShift;
   const original = profile.bestShift;
@@ -85,6 +108,8 @@ export function recordsPanel(profile: Profile): string {
       <p>${profile.bestTour ? tourScore(profile.bestTour) : 'Extract on floor six to set a record.'}</p>
       <p>Records rank by haul, then lower alarm and fewer turns.</p>
     </section>
+    ${atlasUnlocked(profile) || profile.bestAtlasTour ? `<section class="replay-records"><h3>The Midnight Circuit</h3>
+      <p>${profile.bestAtlasTour ? tourScore(profile.bestAtlasTour) : 'Extract on floor eight to set a record.'}</p></section>` : ''}
     ${profile.bestLastCall ? `<section class="replay-records"><h3>Last Call</h3><p>${profile.bestLastCall} turns</p></section>` : ''}
     <section class="replay-records"><h3>Daily Heist</h3>
       ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><span><time datetime="${day}">${day}</time><small>${siteName(dailyVenue(dailySeed(day, 'daily-circuit')))}</small></span><strong>${turns} turns</strong></li>`).join('')}</ol>`

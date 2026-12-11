@@ -6,7 +6,7 @@ import { chromium, devices, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
 import { DIRECTIONS, plateArmed, takeTurn, tileAt } from '../src/core/engine.ts';
-import { FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
+import { ATLAS, FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -837,6 +837,48 @@ async function playNocturne(browser) {
   } finally { await context.close(); }
 }
 
+async function playAtlas(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true });
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+    await page.addInitScript(collection => {
+      if (localStorage.getItem('midnight:imperial-museum')) return;
+      localStorage.setItem('midnight:imperial-museum', JSON.stringify({
+        version: 12, mode: 'campaign', roomId: 'sapphire',
+        profile: { bank: 0, escapes: 0, collection },
+      }));
+    }, Object.fromEntries(ATLAS.slice(1).map(({ relic }) => [relic.name, 1])));
+    await page.goto(url);
+    await button('Hideout').tap();
+    await button('Heist Atlas · 7/8').tap();
+    await page.getByRole('heading', { name: 'Heist Atlas' }).waitFor();
+    assert.equal(await page.locator('.atlas-stop').count(), 8);
+    assert.equal(await page.locator('.atlas-stop .secured').count(), 7);
+    assert.equal(await page.locator('[data-atlas-crew]').count(), 0);
+    const lead = page.locator('[data-atlas-site="museum"]');
+    assert.match(await lead.textContent(), /Next lead/);
+    const bounds = await lead.boundingBox();
+    assert.ok(bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    await lead.tap();
+    let run = (await saved()).expedition;
+    const room = roomForFloor(run.seed, run.floor, run.site);
+    await playRoute(page, room, true);
+    await button('Extract').tap();
+    await page.getByRole('status').filter({ hasText: 'The Midnight Circuit is now open' }).waitFor();
+    await button('Heist Atlas · 8/8').tap();
+    await page.locator('[data-atlas-crew="ghost"]').tap();
+    run = (await saved()).expedition;
+    assert.equal(run.site, 'atlas-tour');
+    await page.getByText('Floor 1 of 8', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByText('Floor 1 of 8', { exact: true }).waitFor();
+    assert.deepEqual((await saved()).expedition, run);
+    console.log('Heist Atlas tracks existing relics, unlocks the Circuit on extraction, and restores the run.');
+  } finally { await context.close(); }
+}
+
 async function playShiftCheckpoint(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -1270,6 +1312,7 @@ try {
     await playMeridian(engine);
     await playObservatory(engine);
     await playNocturne(engine);
+    await playAtlas(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
@@ -1292,6 +1335,7 @@ try {
       await playMeridian(engine);
       await playObservatory(engine);
       await playNocturne(engine);
+      await playAtlas(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);

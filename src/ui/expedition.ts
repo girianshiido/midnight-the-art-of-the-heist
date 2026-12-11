@@ -1,5 +1,5 @@
 import { ALARM_LIMIT, mirrorSlash, nextGuard, relayTile, replicaTarget, takeTurn, tileName, type Gadget, type Room } from '../core/engine';
-import { MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, expeditionLoadout, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, operativeNames, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
+import { ATLAS, atlasCount, expeditionRecordKey, MAX_RELICS, SHIFT_ROUTE, TOUR_ROUTE, expeditionLoadout, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, operativeNames, sealedKit, shiftServices, siteName, type Expedition, type Profile } from '../core/expedition';
 import { rooms } from '../content/rooms';
 import { helix } from '../content/helix';
 import { manor } from '../content/manor';
@@ -40,6 +40,7 @@ export function hideoutPanel(profile: Profile, run?: Expedition, notice = ''): s
     <p>${run ? `${isDaily(run.site) ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved.` : 'Choose a site. Every service exit lets you bank your haul or risk the next floor.'}</p>
     <div class="dialog-actions">
       <button class="action primary" id="start-expedition" type="button" autofocus>${run ? 'Resume expedition' : 'Start expedition'}</button>
+      <button class="action subtle" id="show-atlas" type="button">Heist Atlas · ${atlasCount(profile)}/${ATLAS.length}</button>
       ${!run && forgerUnlocked(profile) ? '<button class="action subtle" id="choose-forger" type="button">Museum as the Forger</button>' : ''}
       ${run ? '' : '<button class="action subtle" id="select-helix" type="button">Helix Bank</button><button class="action subtle" id="select-manor" type="button">Blackwood Manor</button><button class="action subtle" id="select-casino" type="button">Royal Casino</button><button class="action subtle" id="select-palace" type="button">Palace of Masks</button><button class="action subtle" id="select-tour" type="button">The Grand Tour</button><button class="action subtle" id="select-trials" type="button">Contract Board</button><button class="action subtle" id="select-contract" type="button">Clean Circuit</button><button class="action subtle" id="select-daily" type="button">Daily Heist</button><button class="action subtle" id="select-shift" type="button">Night Shift</button>'}
       ${run ? '' : '<button class="action subtle" id="select-meridian" type="button">Meridian Terminal</button>'}
@@ -219,6 +220,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
       <div class="dialog-actions"><button class="action primary" id="end-expedition" type="button" autofocus>Return to Hideout</button></div>`;
   }
   const nextRule = run.site === 'tour' ? TOUR_ROUTE[run.floor + 1]?.rule : undefined;
+  const atlasNext = run.site === 'atlas-tour' ? ATLAS[run.floor + 1] : undefined;
   const shiftSite = run.site === 'night-shift' ? siteName(SHIFT_ROUTE[(run.floor + 1) % SHIFT_ROUTE.length]) : undefined;
   const shiftNotice = shiftSite && next?.allLoot ? ' Both relics are required.' : '';
   const tourNotice = nextRule === 'sealed-relay' ? ' The vault relay is sealed.' : nextRule === 'all-loot' ? ' Both relics are required to open the exit.' : '';
@@ -233,7 +235,7 @@ export function expeditionResult(run: Expedition, room: Room, haul: number, next
       <div><span class="field-label">Alarm</span><strong>${run.state.alarm} / ${limit}</strong></div>
       <div><span class="field-label">Charges</span><strong>${sealedKit(run.site) ? 'Sealed' : `${charges} / ${loadout.length}`}</strong></div>
     </div>
-    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : ''}. ${next.gangways?.length ? 'Plan the return route before lifting the target.' : next.pressurePlates?.length ? 'Expect overlapping plate cycles and patrols.' : next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : run.site === 'tour' ? 'Extract to secure the haul and register your Grand Tour result.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
+    <p>${next ? `Next is ${next.name}${shiftSite ? ` at ${shiftSite}` : atlasNext ? ` at ${siteName(atlasNext.site)}` : ''}. ${next.gangways?.length ? 'Plan the return route before lifting the target.' : next.pressurePlates?.length ? 'Expect overlapping plate cycles and patrols.' : next.mirrors?.length ? 'Watch the reflected sightlines.' : next.casino ? 'Read the shutter cycles before each crossing.' : next.manor ? 'Look for shadow cover and creaking boards.' : next.security?.length ? 'Expect cameras or lasers in addition to the guard.' : `Its guard sees up to ${next.sightRange ?? 2} tiles ahead.`}${tourNotice}${shiftNotice} ${services.length ? 'Resupply before you go deeper.' : 'You carry the full haul, alarm and remaining charges.'}` : isDaily(run.site) ? 'Extract to save your turn count. The first successful extraction of the day also banks the haul.' : isTrial(run.site) ? 'Extract to save your record. The first clear also secures the haul.' : expeditionRecordKey(run.site) ? 'Extract to secure the haul and register your record.' : 'The last floor is clear. Extract to add the entire haul to your collection.'}</p>
     ${services.length ? `<fieldset class="shift-services">
       <legend>Resupply stop</legend>
       <label><input type="radio" name="shift-service" value="" checked> Keep current kit and alarm</label>

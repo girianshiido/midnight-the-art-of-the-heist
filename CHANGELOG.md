@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 — Heist Atlas
+
+- The Hideout tracks eight signature relics and opens each venue directly from the Atlas. Existing collections count.
+- All eight signatures unlock The Midnight Circuit, an eight-floor expedition with a single kit and its own extraction record.
+
 ## 0.21.0 — The Nocturne
 
 - The eighth venue is an illustrated Art Deco ocean liner with three decks and six relics. The Tidal Vault requires the Crown of Tides and the Silver Sextant.

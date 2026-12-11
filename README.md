@@ -56,6 +56,12 @@ The first extraction per date banks the haul. Replays improve the time. A starte
 
 Extract to secure the haul and set a record. Depth ranks first, followed by loot at the same depth. **Heist Records** archives scores from the original museum-and-bank route, and saved runs on that route can resume. In **Collection**, select a secured relic to display it in the Hideout.
 
+## Heist Atlas
+
+Open **Hideout → Heist Atlas** to see a signature relic and its room at each of the eight venues. The Atlas marks the next suggested lead and lets you choose any venue. Relics you have already banked count. A signature is registered when you extract and bank it.
+
+Collect all eight signatures to unlock **The Midnight Circuit**. Take a single kit across all eight venues, carrying your alarm and remaining charges between floors. You can extract early to secure the haul. Extract at the eighth stop to set a separate local record, ranked by loot, then lower alarm and fewer turns. Curate the Hideout’s display from **Collection**.
+
 ## The Grand Tour
 
 Secure the **Star of Orsay**, **ARGUS Heart**, and **Blackwood Testament** to unlock the six-floor expedition in the Hideout. Relics secured before the update count. Choose the Ghost, Switch, or Moth and take one kit through the museum, bank, and manor. Alarm and charges carry across every floor. The ARGUS relay is sealed, and the Portrait Library exit requires both relics.

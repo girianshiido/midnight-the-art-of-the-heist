@@ -1,7 +1,7 @@
 import { ALARM_LIMIT, GADGETS, SIZE, hasTarget, type GameState, type Room, type Verdict } from '../core/engine.ts';
 import { rooms } from '../content/rooms.ts';
 import { TRIALS, TRIAL_SITES, isTrial } from '../content/contracts.ts';
-import { OPERATIVES, SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition.ts';
+import { OPERATIVES, SITES, MAX_CHARGES, dailySeed, endlessSite, expeditionLoadout, expeditionRecordKey, floorsFor, isDaily, relics, roomForFloor, sealedKit, validDay, type Expedition, type Haul, type Profile } from '../core/expedition.ts';
 
 const KEY = 'midnight:imperial-museum';
 const SAVE_VERSION = 12;
@@ -83,7 +83,7 @@ function validExpedition(run: Expedition | undefined): run is Expedition {
 
   if (!validState(run.state, roomForFloor(run.seed, run.floor, run.site), true)) return false;
   if (run.operative !== 'forger' && (run.state.kit?.charges.replica || run.state.replicaTile !== undefined)) return false;
-  if (run.site === 'tour') {
+  if (expeditionRecordKey(run.site)) {
     if (!integer(run.tourTurns, run.floor, run.floor ? Number.MAX_SAFE_INTEGER - run.state.turn : 0)) return false;
   } else if (run.tourTurns !== undefined) return false;
   if (isTrial(run.site) || sealedKit(run.site)) {
@@ -145,10 +145,13 @@ function decodeSave(value: Stored): Save {
           (empty.profile.trialBests ??= {})[id] = { turns: best.turns, alarm: best.alarm };
         }
       }
-      const tour = value.profile?.bestTour;
-      if (tour && integer(tour.loot, 1) && integer(tour.alarm, 0, ALARM_LIMIT - 1) && tour.alarm % 2 === 0
-        && integer(tour.turns, floorsFor('tour'))) {
-        empty.profile.bestTour = { loot: tour.loot, alarm: tour.alarm, turns: tour.turns };
+      for (const site of ['tour', 'atlas-tour'] as const) {
+        const key = expeditionRecordKey(site)!;
+        const tour = value.profile?.[key];
+        if (tour && integer(tour.loot, 1) && integer(tour.alarm, 0, ALARM_LIMIT - 1) && tour.alarm % 2 === 0
+          && integer(tour.turns, floorsFor(site))) {
+          empty.profile[key] = { loot: tour.loot, alarm: tour.alarm, turns: tour.turns };
+        }
       }
       for (const key of ['dailyBests', 'dailyCircuitBests'] as const) {
         for (const [day, turns] of Object.entries(value.profile?.[key] ?? {})) {

@@ -6,9 +6,9 @@ import {
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { isTrial, TRIAL_SITES } from './content/contracts';
-import { OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
+import { ATLAS, atlasCount, atlasUnlocked, expeditionRecordKey, OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
 import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, meridianPanel, nocturnePanel, observatoryPanel, palacePanel, trialPanel } from './ui/expedition';
-import { dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
+import { atlasPanel, dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { createTutorial } from './ui/tutorial';
 import { playTurn, syncAudio } from './audio/score';
@@ -181,6 +181,7 @@ function floorPrompt(site?: Site): string {
 
 function enterExpedition(site: Site = 'museum', operative: Operative = 'ghost', day = dayKey()) {
   if (!save.expedition && ((site === 'tour' && !tourUnlocked(save.profile))
+    || (site === 'atlas-tour' && !atlasUnlocked(save.profile))
     || (site === 'last-call' && !lastCallUnlocked(save.profile))
     || (operative === 'forger' && !forgerUnlocked(save.profile)))) return;
   const run = save.expedition ?? (isDaily(site)
@@ -447,12 +448,14 @@ function showResult() {
       const secured = secureExpedition(save.profile, run, room);
       const value = secured.bank - save.profile.bank;
       const openedLastCall = !lastCallUnlocked(save.profile) && lastCallUnlocked(secured);
+      const atlasProgress = atlasCount(secured);
+      const gainedSignature = atlasProgress > atlasCount(save.profile);
       const openedTour = !tourUnlocked(save.profile) && tourUnlocked(secured);
       const recruitedForger = !forgerUnlocked(save.profile) && forgerUnlocked(secured);
       const note = isDaily(run.site) && run.day
         ? `Extracted in ${state.turn} turns. Best for ${run.day}: ${dailyBest(secured, run.day, run.site)} turns.`
-        : run.site === 'tour' && !next
-          ? `Grand Tour complete. ${number.format(value)} secured in ${(run.tourTurns ?? 0) + state.turn} turns.`
+        : expeditionRecordKey(run.site) && !next
+          ? `${siteName(run.site).replace(/^The /, '')} complete. ${number.format(value)} secured in ${(run.tourTurns ?? 0) + state.turn} turns.`
           : `${number.format(value)} secured. Your collection has been updated.`;
       const proceeds = isTrial(run.site)
         ? `${room.name} cleared in ${state.turn} turns with ${state.alarm} alarm.${value > 0 ? ` ${number.format(value)} loot secured.` : ''}`
@@ -460,7 +463,9 @@ function showResult() {
       save.profile = secured;
       finishExpedition(proceeds + (openedTour ? ' The Grand Tour is now open.' : '')
         + (openedLastCall ? ' Last Call is now open at Royal Casino.' : '')
-        + (recruitedForger ? ' The Forger has joined your crew.' : ''));
+        + (recruitedForger ? ' The Forger has joined your crew.' : '')
+        + (gainedSignature ? atlasUnlocked(secured) ? ' The Midnight Circuit is now open in Heist Atlas.'
+          : ` Heist Atlas · ${atlasProgress}/${ATLAS.length} signature relics.` : ''));
     });
     element('end-expedition')?.addEventListener('click', () => finishExpedition('You escaped custody. Your secured haul is intact.'));
     return;
@@ -533,11 +538,30 @@ function bindForger(site: Site) {
   element('choose-forger')?.addEventListener('click', () => enterExpedition(site, 'forger'));
 }
 
+function showAtlas() {
+  showDialog(atlasPanel(save.profile, Boolean(save.expedition)), true);
+  element('back-hideout').addEventListener('click', () => showHideout());
+  for (const { site } of ATLAS) {
+    dialogContent.querySelector(`[data-atlas-site="${site}"]`)?.addEventListener('click', () => {
+      if (save.expedition) return;
+      if (site === 'museum') enterExpedition();
+      else {
+        showHideout();
+        element(`select-${site}`).click();
+      }
+    });
+  }
+  for (const operative of OPERATIVES) {
+    dialogContent.querySelector(`[data-atlas-crew="${operative}"]`)?.addEventListener('click', () => enterExpedition('atlas-tour', operative));
+  }
+}
+
 function showHideout(notice = '') {
   window.clearTimeout(resultTimer);
   showDialog(hideoutPanel(save.profile, save.expedition, notice), true);
   element('start-expedition').addEventListener('click', () => enterExpedition());
   bindForger('museum');
+  element('show-atlas').addEventListener('click', showAtlas);
   element('select-helix')?.addEventListener('click', () => {
     showDialog(helixPanel(save.profile));
     element('choose-switch').addEventListener('click', () => enterExpedition('helix', 'switch'));
