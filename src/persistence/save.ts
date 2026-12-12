@@ -132,7 +132,7 @@ function decodeSave(value: Stored): Save {
       }
       const featured = value.profile?.featured;
       if (typeof featured === 'string' && Object.hasOwn(empty.profile.collection, featured)) empty.profile.featured = featured;
-      for (const key of ['bestShift', 'bestNightShift'] as const) {
+      for (const key of ['bestShift', 'bestNightShift', 'bestAtlasShift'] as const) {
         const best = value.profile?.[key];
         if (best && integer(best.floors, 1) && integer(best.loot, 1)) empty.profile[key] = best;
       }
@@ -153,7 +153,7 @@ function decodeSave(value: Stored): Save {
           empty.profile[key] = { loot: tour.loot, alarm: tour.alarm, turns: tour.turns };
         }
       }
-      for (const key of ['dailyBests', 'dailyCircuitBests'] as const) {
+      for (const key of ['dailyBests', 'dailyCircuitBests', 'dailyAtlasBests'] as const) {
         for (const [day, turns] of Object.entries(value.profile?.[key] ?? {})) {
           if (!validDay(day) || !integer(turns, 1)) continue;
           (empty.profile[key] ??= {})[day] = turns;

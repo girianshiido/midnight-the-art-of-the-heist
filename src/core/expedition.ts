@@ -18,9 +18,13 @@ export const relics = [...rooms, ...helix, ...manor, ...casino, ...palace, ...me
   TRIALS['perfect-copy'].room].flatMap(room => room.treasures);
 export const MAX_RELICS = new Set(relics.map(relic => relic.name)).size;
 
-export const SITES = ['museum', 'helix', 'contract', 'daily', 'daily-circuit', 'endless', 'manor', 'tour', 'atlas-tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'nocturne', 'night-shift', ...TRIAL_SITES] as const;
+export const CURRENT_DAILY = 'daily-atlas';
+export const CURRENT_SHIFT = 'night-shift-atlas';
+const DAILY_SITES = ['daily', 'daily-circuit', CURRENT_DAILY] as const;
+export type DailySite = typeof DAILY_SITES[number];
+
+export const SITES = ['museum', 'helix', 'contract', ...DAILY_SITES, 'endless', 'manor', 'tour', 'atlas-tour', 'casino', 'last-call', 'palace', 'meridian', 'observatory', 'nocturne', 'night-shift', CURRENT_SHIFT, ...TRIAL_SITES] as const;
 export type Site = typeof SITES[number];
-export type DailySite = 'daily' | 'daily-circuit';
 export const OPERATIVES = ['ghost', 'switch', 'moth', 'forger'] as const;
 export type Operative = typeof OPERATIVES[number];
 export const operativeNames: Record<Operative, string> = {
@@ -40,13 +44,22 @@ export type Profile = {
   helixClears?: number; contractClears?: number;
   bestLastCall?: number;
   trialBests?: Partial<Record<TrialSite, TrialRecord>>;
-  dailyBests?: Record<string, number>; dailyCircuitBests?: Record<string, number>; bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestTour?: TourRecord; bestAtlasTour?: TourRecord; featured?: string;
+  dailyBests?: Record<string, number>; dailyCircuitBests?: Record<string, number>; dailyAtlasBests?: Record<string, number>;
+  bestShift?: ShiftRecord; bestNightShift?: ShiftRecord; bestAtlasShift?: ShiftRecord;
+  bestTour?: TourRecord; bestAtlasTour?: TourRecord; featured?: string;
 };
 
-export const SHIFT_ROUTE = ['museum', 'helix', 'manor', 'casino', 'palace'] as const;
+const ORIGINAL_SHIFT_ROUTE = ['museum', 'helix', 'manor', 'casino', 'palace'] as const;
+export const SHIFT_ROUTE = [...ORIGINAL_SHIFT_ROUTE, 'meridian', 'observatory', 'nocturne'] as const;
+export const SHIFT_RESUPPLY_INTERVAL = 4;
+
+export function shiftRoute(site?: Site) {
+  if (site === CURRENT_SHIFT) return SHIFT_ROUTE;
+  if (site === 'night-shift') return ORIGINAL_SHIFT_ROUTE;
+}
 
 export function endlessSite(site?: Site): boolean {
-  return site === 'endless' || site === 'night-shift';
+  return site === 'endless' || site === 'night-shift' || site === CURRENT_SHIFT;
 }
 
 export function operativeLoadout(operative: Operative = 'ghost'): readonly Gadget[] {
@@ -119,25 +132,30 @@ export function validDay(day: unknown): day is string {
 }
 
 export function isDaily(site?: Site): site is DailySite {
-  return site === 'daily' || site === 'daily-circuit';
+  return DAILY_SITES.some(daily => daily === site);
 }
 
 export function dailySeed(day: string, site: DailySite = 'daily'): number {
   const utcDay = Date.parse(day + 'T00:00:00Z') / 86_400_000;
   // The ordinal is nonnegative for the four-digit years accepted by validDay.
-  return site === 'daily-circuit' ? utcDay + 719528 : Math.imul(utcDay, 0x9e3779b9) >>> 0;
+  return site === 'daily' ? Math.imul(utcDay, 0x9e3779b9) >>> 0 : utcDay + 719528;
 }
 
-export function dailyVenue(seed: number) {
-  return SHIFT_ROUTE[seed % SHIFT_ROUTE.length];
+export function dailyVenue(seed: number, site: Exclude<DailySite, 'daily'> = CURRENT_DAILY) {
+  const route = site === CURRENT_DAILY ? SHIFT_ROUTE : ORIGINAL_SHIFT_ROUTE;
+  return route[seed % route.length];
 }
 
-function dailyRecordKey(site: DailySite): 'dailyBests' | 'dailyCircuitBests' {
-  return site === 'daily' ? 'dailyBests' : 'dailyCircuitBests';
+const dailyRecordKeys = {
+  daily: 'dailyBests', 'daily-circuit': 'dailyCircuitBests', [CURRENT_DAILY]: 'dailyAtlasBests',
+} as const;
+
+export function dailyBest(profile: Profile, day: string, site: DailySite = CURRENT_DAILY): number | undefined {
+  return profile[dailyRecordKeys[site]]?.[day];
 }
 
-export function dailyBest(profile: Profile, day: string, site: DailySite = 'daily-circuit'): number | undefined {
-  return profile[dailyRecordKey(site)]?.[day];
+export function dailyPaid(profile: Profile, day: string): boolean {
+  return DAILY_SITES.some(site => dailyBest(profile, day, site) !== undefined);
 }
 
 export function floorsFor(site?: Site): number {
@@ -164,9 +182,11 @@ export function siteName(site?: Site): string {
     case 'last-call': return 'Last Call';
     case 'contract': return 'Clean Circuit';
     case 'daily':
-    case 'daily-circuit': return 'Daily Heist';
+    case 'daily-circuit':
+    case CURRENT_DAILY: return 'Daily Heist';
     case 'endless':
-    case 'night-shift': return 'Night Shift';
+    case 'night-shift':
+    case CURRENT_SHIFT: return 'Night Shift';
     case 'tour': return 'The Grand Tour';
     case 'atlas-tour': return 'The Midnight Circuit';
     default: return 'Imperial Museum';
@@ -317,9 +337,11 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     }
     return { ...cleanCircuit, name: helix[1].name };
   }
-  if (site === 'daily-circuit') {
-    const venue = dailyVenue(seed);
-    const tier = seed % 2 ? 1 : 2;
+  if (site === 'daily-circuit' || site === CURRENT_DAILY) {
+    const venue = dailyVenue(seed, site);
+    // Eight is even, so use the parity of the circuit to alternate a venue's tier.
+    const parity = site === CURRENT_DAILY ? Math.floor(seed / SHIFT_ROUTE.length) % 2 : seed % 2;
+    const tier = parity ? 1 : 2;
     const strict = (room: Room): Room => ({
       ...room, allLoot: true, alarmLimit: 2, relay: undefined,
       briefing: 'Take every relic. A single detection ends the daily heist.',
@@ -329,7 +351,10 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
       const room = strict(roomForFloor((floorSeed + attempt) >>> 0, tier, venue));
       if (cleanEscapeExists(room)) return room;
     }
-    const fallback = { museum: rooms[4], helix: cleanCircuit, manor: manor[2], casino: lastCall, palace: palace[2] };
+    const fallback = {
+      museum: rooms[4], helix: cleanCircuit, manor: manor[2], casino: lastCall, palace: palace[2],
+      meridian: meridian[2], observatory: observatory[2], nocturne: nocturne[2],
+    };
     return strict(fallback[venue]);
   }
   if (site === 'endless') {
@@ -339,12 +364,16 @@ export function roomForFloor(seed: number, floor: number, site: Site = 'museum')
     const tier = position === 3 ? 2 : Math.min(2, block + Number(position === 2));
     return roomForFloor((seed ^ Math.imul(floor + 1, 0x85ebca6b)) >>> 0, tier, building);
   }
-  if (site === 'night-shift') {
-    const building = SHIFT_ROUTE[floor % SHIFT_ROUTE.length];
-    const circuit = Math.floor(floor / SHIFT_ROUTE.length);
+  const route = shiftRoute(site);
+  if (route) {
+    const building = route[floor % route.length];
+    const circuit = Math.floor(floor / route.length);
     const tier = Math.min(2, circuit);
     const floorSeed = (seed ^ Math.imul(floor + 1, 0x7feb352d)) >>> 0;
     const room = roomForFloor(floorSeed, tier, building);
+    if (site === CURRENT_SHIFT && circuit >= 2) {
+      return { ...room, allLoot: true, briefing: 'Take every relic before reaching the exit.' };
+    }
     if (building === 'palace' && circuit >= 2) {
       return { ...room, allLoot: true, briefing: 'Redirect the laser and secure both relics to unlock the exit.' };
     }
@@ -415,7 +444,7 @@ export function startExpedition(seed: number, site: Exclude<Site, DailySite> = '
   return newExpedition(seed, site, operative);
 }
 
-export function startDailyExpedition(day: string, site: DailySite = 'daily-circuit'): Expedition {
+export function startDailyExpedition(day: string, site: DailySite = CURRENT_DAILY): Expedition {
   return { ...newExpedition(dailySeed(day, site), site, 'ghost'), day };
 }
 
@@ -425,7 +454,8 @@ export function canDescend(run: Expedition): boolean {
 
 export function shiftServices(run: Expedition): ShiftService[] {
   const { state } = run;
-  if (run.site !== 'night-shift' || state.status !== 'escaped' || (run.floor + 1) % SHIFT_ROUTE.length || !state.kit) return [];
+  const interval = run.site === CURRENT_SHIFT ? SHIFT_RESUPPLY_INTERVAL : run.site === 'night-shift' ? ORIGINAL_SHIFT_ROUTE.length : 0;
+  if (!interval || state.status !== 'escaped' || (run.floor + 1) % interval || !state.kit) return [];
   const { charges } = state.kit;
   return [...(state.alarm ? ['alarm'] as const : []), ...operativeLoadout(run.operative).filter(gadget => !charges[gadget])];
 }
@@ -467,8 +497,7 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
   if (run.state.status !== 'escaped') return profile;
   const trial = isTrial(run.site) ? run.site : undefined;
   const previousTrial = trial ? profile.trialBests?.[trial] : undefined;
-  const paidDaily = run.day && isDaily(run.site)
-    && (dailyBest(profile, run.day, 'daily') !== undefined || dailyBest(profile, run.day) !== undefined);
+  const paidDaily = run.day && isDaily(run.site) && dailyPaid(profile, run.day);
   const haul = addLoot(priorHaul(run), collected(room, run.state));
   const collection = { ...profile.collection };
   const firstClear = !paidDaily && previousTrial === undefined;
@@ -486,12 +515,12 @@ export function secureExpedition(profile: Profile, run: Expedition, room = roomF
   if (run.site === 'contract') updated.contractClears = (profile.contractClears ?? 0) + 1;
   if (isDaily(run.site) && run.day) {
     const best = dailyBest(profile, run.day, run.site) ?? Infinity;
-    const key = dailyRecordKey(run.site);
+    const key = dailyRecordKeys[run.site];
     if (run.state.turn < best) updated[key] = { ...profile[key], [run.day]: run.state.turn };
   }
   if (endlessSite(run.site)) {
     const floors = run.floor + 1;
-    const key = run.site === 'night-shift' ? 'bestNightShift' : 'bestShift';
+    const key = run.site === CURRENT_SHIFT ? 'bestAtlasShift' : run.site === 'night-shift' ? 'bestNightShift' : 'bestShift';
     const best = profile[key];
     if (!best || floors > best.floors || (floors === best.floors && haul.value > best.loot)) {
       updated[key] = { floors, loot: haul.value };

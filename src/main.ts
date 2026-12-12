@@ -6,8 +6,8 @@ import {
 } from './core/engine';
 import { rooms } from './content/rooms';
 import { isTrial, TRIAL_SITES } from './content/contracts';
-import { ATLAS, atlasCount, atlasUnlocked, expeditionRecordKey, OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
-import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, meridianPanel, nocturnePanel, observatoryPanel, palacePanel, trialPanel } from './ui/expedition';
+import { ATLAS, CURRENT_DAILY, CURRENT_SHIFT, atlasCount, atlasUnlocked, expeditionRecordKey, OPERATIVES, canDescend, dailyBest, dayKey, descend, floorLabel, forgerUnlocked, isDaily, lastCallUnlocked, priorHaul, roomForFloor, secureExpedition, siteName, startDailyExpedition, startExpedition, tourUnlocked, type Operative, type ShiftService, type Site } from './core/expedition';
+import { casinoPanel, collectionPanel, contractPanel, expeditionResult, gearPanel, helixPanel, hideoutPanel, lastCallPanel, manorPanel, meridianPanel, museumPanel, nocturnePanel, observatoryPanel, palacePanel, trialPanel } from './ui/expedition';
 import { atlasPanel, dailyPanel, recordsPanel, shiftPanel, tourPanel } from './ui/replay';
 import { Board } from './ui/board';
 import { createTutorial } from './ui/tutorial';
@@ -131,9 +131,9 @@ function setScreen(screen: 'title' | 'heist') {
   if (history.state?.midnightScreen !== screen) history.replaceState({ midnightScreen: screen }, '');
   if (title) {
     const hasProgress = Boolean(state.turn || roomIndex > 0 || activeRun());
-    titlePlay.textContent = hasProgress ? 'Continue' : 'Play';
+    titlePlay.textContent = activeRun() ? 'Resume expedition' : hasProgress ? 'Continue campaign' : 'Start campaign';
     titleProgress.hidden = !hasProgress;
-    titleProgress.textContent = hasProgress ? `${room.name} · Turn ${state.turn}` : '';
+    titleProgress.textContent = hasProgress ? `${room.name} · ${state.status === 'escaped' ? 'Cleared' : `Turn ${state.turn}`}` : '';
   }
   refreshAudio();
 }
@@ -165,6 +165,7 @@ function floorPrompt(site?: Site): string {
   if (site === 'prism-lock') return 'Turn the mirror to clear the exit. Zero alarm required.';
   if (room.allLoot && site === 'tour') return 'Both relics are required. Find the secret passage.';
   if (site === 'last-call') return 'Take both relics. One detection ends the contract.';
+  if (site === CURRENT_SHIFT && room.allLoot) return 'Take every relic before reaching the exit.';
   if (site === 'night-shift' && room.allLoot) return 'Both relics are required. Redirect the laser to escape.';
   if (isDaily(site)) return 'Take every relic. A single detection ends the daily heist.';
   if (room.gangways?.length) return 'Taking the prime target reverses the gangways.';
@@ -483,9 +484,9 @@ function showResult() {
     <p>${won ? `${number.format(score.loot)} secured in ${score.turns} turns.`
       : state.reason === 'collision' ? 'You ended a turn on the guard’s tile. This room’s loot was lost.' : 'The alarm reached eight. This room’s loot was lost.'}</p>
     ${won ? `<ul class="result-marks">${marks.map(mark => `<li class="${mark.earned ? 'earned' : ''}"><span aria-hidden="true">${mark.earned ? '◆' : '◇'}</span> ${mark.label}</li>`).join('')}</ul>` : ''}
-    <div class="dialog-actions">
+    <div class="dialog-actions next-actions">
+      ${won ? `<button class="action primary" id="advance" type="button" autofocus>${finalRoom ? 'Room Records' : `Next room · ${rooms[roomIndex + 1].name}`}</button>` : ''}
       <button class="action ${won ? 'subtle' : 'primary'}" id="replay" type="button" ${won ? '' : 'autofocus'}>${won ? 'Replay room' : 'Try again'}</button>
-      ${won ? `<button class="action primary" id="advance" type="button" autofocus>${finalRoom ? 'Room Records' : 'Next room'}</button>` : ''}
     </div>`);
   element('replay').addEventListener('click', () => setRoom(roomIndex));
   element('advance')?.addEventListener('click', () => finalRoom ? roomSelect() : setRoom(roomIndex + 1));
@@ -538,18 +539,32 @@ function bindForger(site: Site) {
   element('choose-forger')?.addEventListener('click', () => enterExpedition(site, 'forger'));
 }
 
+const venueBriefings = {
+  museum: { panel: museumPanel, choices: { 'choose-museum-ghost': 'ghost' } },
+  helix: { panel: helixPanel, choices: { 'choose-ghost': 'ghost', 'choose-switch': 'switch' } },
+  manor: { panel: manorPanel, choices: { 'choose-manor-ghost': 'ghost', 'choose-moth': 'moth' } },
+  palace: { panel: palacePanel, choices: { 'choose-palace-ghost': 'ghost', 'choose-palace-switch': 'switch' } },
+  meridian: { panel: meridianPanel, choices: { 'choose-meridian-ghost': 'ghost', 'choose-meridian-switch': 'switch' } },
+  observatory: { panel: observatoryPanel, choices: { 'choose-observatory-ghost': 'ghost', 'choose-observatory-moth': 'moth' } },
+  nocturne: { panel: nocturnePanel, choices: { 'choose-nocturne-ghost': 'ghost', 'choose-nocturne-switch': 'switch' } },
+} satisfies Record<Exclude<typeof ATLAS[number]['site'], 'casino'>, { panel: (profile: typeof save.profile) => string; choices: Record<string, Operative> }>;
+
+function showVenue(site: typeof ATLAS[number]['site']) {
+  if (site === 'casino') { showCasino(); return; }
+  const { panel, choices } = venueBriefings[site];
+  showDialog(panel(save.profile), true);
+  for (const [id, operative] of Object.entries(choices)) {
+    element(id).addEventListener('click', () => enterExpedition(site, operative));
+  }
+  bindForger(site);
+  element('back-atlas').addEventListener('click', showAtlas);
+}
+
 function showAtlas() {
   showDialog(atlasPanel(save.profile, Boolean(save.expedition)), true);
   element('back-hideout').addEventListener('click', () => showHideout());
   for (const { site } of ATLAS) {
-    dialogContent.querySelector(`[data-atlas-site="${site}"]`)?.addEventListener('click', () => {
-      if (save.expedition) return;
-      if (site === 'museum') enterExpedition();
-      else {
-        showHideout();
-        element(`select-${site}`).click();
-      }
-    });
+    dialogContent.querySelector(`[data-atlas-site="${site}"]`)?.addEventListener('click', () => showVenue(site));
   }
   for (const operative of OPERATIVES) {
     dialogContent.querySelector(`[data-atlas-crew="${operative}"]`)?.addEventListener('click', () => enterExpedition('atlas-tour', operative));
@@ -558,58 +573,16 @@ function showAtlas() {
 
 function showHideout(notice = '') {
   window.clearTimeout(resultTimer);
-  showDialog(hideoutPanel(save.profile, save.expedition, notice), true);
-  element('start-expedition').addEventListener('click', () => enterExpedition());
-  bindForger('museum');
+  const campaign = `${rooms[roomIndex].name} · Room ${roomIndex + 1} of ${rooms.length}`;
+  showDialog(hideoutPanel(save.profile, campaign, save.expedition, notice), true);
+  element('start-expedition')?.addEventListener('click', () => enterExpedition());
+  element('resume-campaign')?.addEventListener('click', () => { dialog.close(); resumeHeist(); });
   element('show-atlas').addEventListener('click', showAtlas);
-  element('select-helix')?.addEventListener('click', () => {
-    showDialog(helixPanel(save.profile));
-    element('choose-switch').addEventListener('click', () => enterExpedition('helix', 'switch'));
-    element('choose-ghost').addEventListener('click', () => enterExpedition('helix'));
-    bindForger('helix');
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
-  element('select-manor')?.addEventListener('click', () => {
-    showDialog(manorPanel(save.profile));
-    element('choose-moth').addEventListener('click', () => enterExpedition('manor', 'moth'));
-    element('choose-manor-ghost').addEventListener('click', () => enterExpedition('manor'));
-    bindForger('manor');
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
   element('select-tour')?.addEventListener('click', () => {
     showDialog(tourPanel(save.profile), true);
     for (const operative of OPERATIVES) {
       dialogContent.querySelector(`[data-tour="${operative}"]`)?.addEventListener('click', () => enterExpedition('tour', operative));
     }
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
-  element('select-palace')?.addEventListener('click', () => {
-    showDialog(palacePanel(save.profile));
-    element('choose-palace-ghost').addEventListener('click', () => enterExpedition('palace'));
-    element('choose-palace-switch').addEventListener('click', () => enterExpedition('palace', 'switch'));
-    bindForger('palace');
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
-  element('select-casino')?.addEventListener('click', showCasino);
-  element('select-meridian')?.addEventListener('click', () => {
-    showDialog(meridianPanel(save.profile));
-    element('choose-meridian-ghost').addEventListener('click', () => enterExpedition('meridian'));
-    element('choose-meridian-switch').addEventListener('click', () => enterExpedition('meridian', 'switch'));
-    bindForger('meridian');
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
-  element('select-observatory')?.addEventListener('click', () => {
-    showDialog(observatoryPanel(save.profile));
-    element('choose-observatory-moth').addEventListener('click', () => enterExpedition('observatory', 'moth'));
-    element('choose-observatory-ghost').addEventListener('click', () => enterExpedition('observatory'));
-    bindForger('observatory');
-    element('back-hideout').addEventListener('click', () => showHideout());
-  });
-  element('select-nocturne')?.addEventListener('click', () => {
-    showDialog(nocturnePanel(save.profile));
-    element('choose-nocturne-ghost').addEventListener('click', () => enterExpedition('nocturne'));
-    element('choose-nocturne-switch').addEventListener('click', () => enterExpedition('nocturne', 'switch'));
-    bindForger('nocturne');
     element('back-hideout').addEventListener('click', () => showHideout());
   });
   element('select-trials')?.addEventListener('click', () => {
@@ -628,7 +601,7 @@ function showHideout(notice = '') {
   element('select-shift')?.addEventListener('click', () => {
     showDialog(shiftPanel(save.profile), true);
     for (const operative of OPERATIVES) {
-      element(`start-shift-${operative}`)?.addEventListener('click', () => enterExpedition('night-shift', operative));
+      element(`start-shift-${operative}`)?.addEventListener('click', () => enterExpedition(CURRENT_SHIFT, operative));
     }
     element('back-hideout').addEventListener('click', () => showHideout());
   });
@@ -653,13 +626,13 @@ function showDaily() {
   showDialog(dailyPanel(save.profile, day), true);
   element('start-daily').addEventListener('click', () => {
     if (dayKey() !== day) showDaily();
-    else enterExpedition('daily-circuit', 'ghost', day);
+    else enterExpedition(CURRENT_DAILY, 'ghost', day);
   });
   element('back-hideout').addEventListener('click', () => showHideout());
 }
 
 function showCasino() {
-  showDialog(casinoPanel(save.profile));
+  showDialog(casinoPanel(save.profile), true);
   element('choose-casino-ghost').addEventListener('click', () => enterExpedition('casino'));
   element('choose-casino-switch').addEventListener('click', () => enterExpedition('casino', 'switch'));
   bindForger('casino');
@@ -668,7 +641,7 @@ function showCasino() {
     element('start-last-call').addEventListener('click', () => enterExpedition('last-call'));
     element('back-casino').addEventListener('click', showCasino);
   });
-  element('back-hideout').addEventListener('click', () => showHideout());
+  element('back-atlas').addEventListener('click', showAtlas);
 }
 
 function showCollection() {

@@ -680,3 +680,12 @@ dialog.hideout-scene {
 .atlas-stop small { display: block; color: var(--muted); font-size: 11px; }
 .atlas-stop .relic-display { width: 20px; height: 20px; }
 .atlas-stop .key-status { white-space: nowrap; }
+
+.next-actions, .hideout-entry { display: grid; gap: 8px; }
+.next-actions .action { width: 100%; }
+.dialog-body .extract-hint { margin-top: 6px; font-size: 12px; text-align: center; }
+.hideout-entry { margin-top: 12px; padding: 10px; border: 1px solid var(--line); background: #101823a0; }
+.hideout-entry small { color: var(--muted); font-size: 12px; }
+.hideout-group { margin-top: 8px; border-bottom: 1px solid var(--line); }
+.hideout-group summary { display: list-item; padding: 12px 4px; min-height: 44px; cursor: pointer; color: var(--ivory); }
+.hideout-group .dialog-actions { margin: 0 0 10px; }

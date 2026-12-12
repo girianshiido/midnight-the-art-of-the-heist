@@ -1,4 +1,4 @@
-import { ATLAS, OPERATIVES, atlasCount, atlasUnlocked, operativeNames, SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailySeed, dailyVenue, forgerUnlocked, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
+import { ATLAS, CURRENT_DAILY, OPERATIVES, SHIFT_RESUPPLY_INTERVAL, atlasCount, atlasUnlocked, operativeNames, SHIFT_ROUTE, TOUR_KEYS, TOUR_ROUTE, dailyBest, dailyPaid, dailySeed, dailyVenue, forgerUnlocked, relics, roomForFloor, siteName, tourUnlocked, type Profile, type TourRecord } from '../core/expedition';
 
 const number = new Intl.NumberFormat('en');
 
@@ -13,13 +13,16 @@ export function featuredRelic(profile: Profile): string {
 
 export function dailyPanel(profile: Profile, day: string): string {
   const best = dailyBest(profile, day);
-  const seed = dailySeed(day, 'daily-circuit');
+  const seed = dailySeed(day, CURRENT_DAILY);
   const venue = siteName(dailyVenue(seed));
-  const room = roomForFloor(seed, 0, 'daily-circuit');
-  const advice = room.mirrors?.length ? 'Mirrors still turn from Gear.' : room.passage ? 'The secret passage is still usable from Gear.'
+  const room = roomForFloor(seed, 0, CURRENT_DAILY);
+  const advice = room.gangways?.length ? 'Plan the return route before lifting the prime target.'
+    : room.pressurePlates?.length ? 'Raised plates forecast a ring on entry. Wait for a flat disk.'
+    : room.meridian ? 'Follow the rails to predict the next searchlight sweep.'
+    : room.mirrors?.length ? 'Mirrors still turn from Gear.' : room.passage ? 'The secret passage is still usable from Gear.'
     : room.casino ? 'Read the shutter forecast before you cross.' : room.manor ? 'Keep to the shadows and avoid creaking boards.'
     : room.security?.length ? 'Time the security sweep. Relays are sealed.' : 'Read the patrol’s next move before crossing.';
-  const paid = best !== undefined || dailyBest(profile, day, 'daily') !== undefined;
+  const paid = dailyPaid(profile, day);
   return `<p class="eyebrow">${day} UTC</p><h2 id="dialog-title">Daily Heist</h2>
     <div class="daily-briefing"><span class="field-label">${venue}</span><strong>${room.name}</strong></div>
     <p>Take every relic with zero alarm. Your kit is sealed. ${advice}</p>
@@ -28,9 +31,9 @@ export function dailyPanel(profile: Profile, day: string): string {
 }
 
 export function shiftPanel(profile: Profile): string {
-  const best = profile.bestNightShift;
+  const best = profile.bestAtlasShift;
   return `<p class="eyebrow">Endless expedition</p><h2 id="dialog-title">Night Shift</h2>
-    <p>Circle all five sites. The third circuit opens the palace vault, where both relics are required. At every fifth exit, recover one spent charge or lower the alarm by two before continuing.</p>
+    <p>Circle all eight venues. From the third circuit, every relic is required. After every ${SHIFT_RESUPPLY_INTERVAL} floors, recover one spent charge or lower the alarm by two before continuing.</p>
     <ol class="tour-route" aria-label="Night Shift itinerary">${SHIFT_ROUTE.map((site, index) => `<li><span class="tour-index" aria-hidden="true">${index + 1}</span><span>${siteName(site)}</span></li>`).join('')}</ol>
     ${best ? `<p class="replay-detail">Personal record · ${best.floors} floors · ${number.format(best.loot)} loot.</p>` : ''}
     <div class="dialog-actions">
@@ -94,14 +97,20 @@ export function atlasPanel(profile: Profile, running: boolean): string {
 }
 
 export function recordsPanel(profile: Profile): string {
-  const best = profile.bestNightShift;
+  const best = profile.bestAtlasShift;
+  const fiveVenue = profile.bestNightShift;
   const original = profile.bestShift;
   const recent = (records: Record<string, number> = {}) => Object.entries(records).sort(([a], [b]) => b.localeCompare(a)).slice(0, 14);
-  const days = recent(profile.dailyCircuitBests);
+  const days = recent(profile.dailyAtlasBests);
+  const previous = recent(profile.dailyCircuitBests);
   const earlier = recent(profile.dailyBests);
+  const dailyRows = (records: [string, number][], calendar: 'daily-circuit' | typeof CURRENT_DAILY) =>
+    `<ol class="daily-records">${records.map(([day, turns]) =>
+      `<li><span><time datetime="${day}">${day}</time><small>${siteName(dailyVenue(dailySeed(day, calendar), calendar))}</small></span><strong>${turns} turns</strong></li>`).join('')}</ol>`;
   return `<h2 id="dialog-title">Heist Records</h2>
     <section class="replay-records"><h3>Night Shift</h3>
       <p>${best ? `${best.floors} floors cleared · ${number.format(best.loot)} loot extracted` : 'Extract in Night Shift to set a record.'}</p>
+      ${fiveVenue ? `<p>Five-venue route · ${fiveVenue.floors} floors · ${number.format(fiveVenue.loot)} loot</p>` : ''}
       ${original ? `<p>Original route · ${original.floors} floors · ${number.format(original.loot)} loot</p>` : ''}
     </section>
     <section class="replay-records"><h3>The Grand Tour</h3>
@@ -112,8 +121,8 @@ export function recordsPanel(profile: Profile): string {
       <p>${profile.bestAtlasTour ? tourScore(profile.bestAtlasTour) : 'Extract on floor eight to set a record.'}</p></section>` : ''}
     ${profile.bestLastCall ? `<section class="replay-records"><h3>Last Call</h3><p>${profile.bestLastCall} turns</p></section>` : ''}
     <section class="replay-records"><h3>Daily Heist</h3>
-      ${days.length ? `<ol class="daily-records">${days.map(([day, turns]) => `<li><span><time datetime="${day}">${day}</time><small>${siteName(dailyVenue(dailySeed(day, 'daily-circuit')))}</small></span><strong>${turns} turns</strong></li>`).join('')}</ol>`
-        : '<p>Your successful daily extractions appear here.</p>'}
+      ${days.length ? dailyRows(days, CURRENT_DAILY) : '<p>Your successful daily extractions appear here.</p>'}
+      ${previous.length ? `<details class="daily-archive"><summary>Five-venue daily records</summary>${dailyRows(previous, 'daily-circuit')}</details>` : ''}
       ${earlier.length ? `<details class="daily-archive"><summary>Original daily records</summary><ol class="daily-records">${earlier.map(([day, turns]) =>
         `<li><time datetime="${day}">${day}</time><strong>${turns} turns</strong></li>`).join('')}</ol></details>` : ''}
     </section>

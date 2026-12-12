@@ -6,7 +6,7 @@ import { chromium, devices, webkit } from 'playwright';
 import { rooms } from '../src/content/rooms.ts';
 import { TRIAL_SITES, TRIALS } from '../src/content/contracts.ts';
 import { DIRECTIONS, plateArmed, takeTurn, tileAt } from '../src/core/engine.ts';
-import { ATLAS, FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
+import { ATLAS, CURRENT_DAILY, CURRENT_SHIFT, FLOOR_COUNT, TOUR_KEYS, TOUR_ROUTE, descend, roomForFloor, startDailyExpedition, startExpedition } from '../src/core/expedition.ts';
 import { cleanRoute } from './routes.mjs';
 
 const root = resolve('dist');
@@ -45,9 +45,19 @@ const dimensions = [
 ];
 const iphone = devices['iPhone SE'];
 
+async function openHideoutGroup(page, label) {
+  const section = page.locator('.hideout-group').filter({ has: page.locator('summary', { hasText: label }) });
+  if (await section.getAttribute('open') === null) await section.locator('summary').tap();
+}
+
+async function chooseVenue(page, site) {
+  await page.getByRole('button', { name: /^Heist Atlas · / }).tap();
+  await page.locator(`[data-atlas-site="${site}"]`).tap();
+}
+
 async function openHeist(page) {
   await page.goto(url);
-  await page.getByRole('button', { name: /^(Play|Continue)$/ }).click();
+  await page.getByRole('button', { name: /^(Start campaign|Continue campaign|Resume expedition)$/ }).click();
 }
 
 async function layout(browser, engine) {
@@ -66,7 +76,7 @@ async function layout(browser, engine) {
       const titleControls = await page.locator('.title-actions').boundingBox();
       assert.ok(titleControls.y + titleControls.height <= height, 'title controls fit at ' + width + '×' + height);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'title has no horizontal overflow');
-      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await page.getByRole('button', { name: 'Start campaign', exact: true }).click();
       await page.locator('#tiles button').first().waitFor();
       const measurements = await page.evaluate(() => {
         const board = document.querySelector('#tiles button').getBoundingClientRect();
@@ -151,7 +161,7 @@ async function play(browser) {
       }
       await page.getByRole('dialog').waitFor();
       assert.equal(await page.locator('.result-marks .earned').count(), 3);
-      if (index < rooms.length - 1) await page.getByRole('button', { name: 'Next room' }).tap();
+      if (index < rooms.length - 1) await page.getByRole('button', { name: `Next room · ${rooms[index + 1].name}`, exact: true }).tap();
     }
     await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5);
@@ -185,6 +195,7 @@ async function play(browser) {
     await page.getByRole('button', { name: 'Wait a turn' }).tap();
     assert.equal(await turn.textContent(), 'Turn 01');
     await page.getByRole('button', { name: 'Hideout' }).tap();
+    await openHideoutGroup(page, 'Collection & records');
     await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5, 'secured records survive capture');
     console.log('Touch and keyboard, all five rooms, mastery, capture, retry, saved progress, and offline reload verified.');
@@ -227,7 +238,8 @@ async function playExpedition(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Start expedition').tap();
+    await chooseVenue(page, 'museum');
+    await page.locator('#choose-museum-ghost').tap();
     assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 1 of 3');
     let expectedBank = 0;
@@ -245,16 +257,18 @@ async function playExpedition(browser) {
         await page.reload();
         await button(page, 'Extract').waitFor();
       }
-      if (floor < FLOOR_COUNT - 1) await button(page, 'Go deeper').tap();
+      if (floor < FLOOR_COUNT - 1) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     assert.equal((await save(page)).profile.bank, expectedBank);
     assert.equal((await save(page)).expedition, undefined);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Collection').tap();
     assert.ok(await page.locator('.vault-list li.secured').count() >= 6);
     await button(page, 'Back to Hideout').tap();
 
-    await button(page, 'Start expedition').tap();
+    await chooseVenue(page, 'museum');
+    await page.locator('#choose-museum-ghost').tap();
     await button(page, 'Gear').tap();
     await page.locator('[data-gadget="smoke"]').tap();
     assert.equal((await save(page)).expedition.state.kit.charges.smoke, 0);
@@ -329,7 +343,7 @@ async function playHelix(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Helix Bank').tap();
+    await chooseVenue(page, 'helix');
     await page.getByRole('button', { name: /^The Switch/ }).tap();
     assert.equal(await page.locator('body').getAttribute('data-site'), 'helix');
     assert.equal(await page.locator('#site-label').textContent(), 'Helix Bank');
@@ -355,13 +369,14 @@ async function playHelix(browser) {
         assert.equal((await save(page)).expedition.operative, 'switch');
       }
       await playRoute(page, room);
-      if (floor < 2) await button(page, 'Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     const profile = (await save(page)).profile;
     assert.equal(profile.helixClears, 1);
     assert.equal(profile.collection['ARGUS Heart'], 1);
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Clean Circuit').tap();
     await button(page, 'Start contract').tap();
     assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
@@ -370,7 +385,7 @@ async function playHelix(browser) {
     await button(page, 'Close').tap();
     const contract = (await save(page)).expedition;
     await playRoute(page, roomForFloor(contract.seed, 0, 'contract'));
-    assert.equal(await button(page, 'Go deeper').count(), 0);
+    assert.equal(await page.getByRole('button', { name: /^Continue to floor / }).count(), 0);
     await button(page, 'Extract').tap();
     const secured = (await save(page)).profile;
     assert.equal(secured.contractClears, 1);
@@ -406,25 +421,30 @@ async function playReplay(browser) {
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 2 of 3');
     await button(page, 'Hideout').tap();
     assert.ok(await button(page, 'Resume expedition').isEnabled());
+    await openHideoutGroup(page, 'Expedition options');
     await button(page, 'Abandon expedition').tap();
     await button(page, 'Abandon').tap();
     assert.equal((await save(page)).profile.bank, 1200);
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Daily Heist').tap();
     await button(page, 'Start daily heist').tap();
     const firstDaily = (await save(page)).expedition;
-    const dailyRoom = roomForFloor(firstDaily.seed, 0, 'daily-circuit');
+    assert.equal(firstDaily.site, CURRENT_DAILY);
+    const dailyRoom = roomForFloor(firstDaily.seed, 0, firstDaily.site);
     assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
     assert.ok(await page.locator('.actions').evaluate(actions => actions.getBoundingClientRect().bottom <= innerHeight));
     await playRoute(page, dailyRoom);
     await button(page, 'Extract').tap();
     const dailySave = await save(page);
     assert.ok(dailySave.profile.bank > 1200);
-    assert.ok(dailySave.profile.dailyCircuitBests[firstDaily.day]);
+    assert.ok(dailySave.profile.dailyAtlasBests[firstDaily.day]);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Heist Records').tap();
     assert.equal(await page.locator('.daily-records time').first().textContent(), firstDaily.day);
     await button(page, 'Back to Hideout').tap();
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Daily Heist').tap();
     await button(page, 'Replay daily heist').tap();
     assert.equal((await save(page)).expedition.seed, firstDaily.seed);
@@ -433,29 +453,34 @@ async function playReplay(browser) {
     assert.equal((await save(page)).profile.bank, dailySave.profile.bank);
 
     const featured = dailyRoom.treasures[0].name;
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Collection').tap();
     await button(page, 'Display ' + featured).tap();
     assert.equal(await button(page, 'Display ' + featured).getAttribute('aria-pressed'), 'true');
     await button(page, 'Back to Hideout').tap();
+    await openHideoutGroup(page, 'Collection & records');
     assert.equal(await page.locator('.featured-relic strong').textContent(), featured);
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Night Shift').tap();
     await button(page, 'Play as the Switch').tap();
     const night = (await save(page)).expedition;
+    assert.equal(night.site, CURRENT_SHIFT);
     assert.equal(await page.locator('#room-number').textContent(), 'Floor 1');
-    await playRoute(page, roomForFloor(night.seed, 0, 'night-shift'));
-    await button(page, 'Go deeper').tap();
+    await playRoute(page, roomForFloor(night.seed, 0, night.site));
+    await page.getByRole('button', { name: /^Continue to floor / }).tap();
     const deeper = (await save(page)).expedition;
     assert.ok(deeper.escrow.value > 0);
     assert.equal(deeper.masks.length, 0);
     await page.reload();
     await page.getByText('Floor 2', { exact: true }).waitFor();
     assert.equal((await save(page)).expedition.escrow.value, deeper.escrow.value);
-    await playRoute(page, roomForFloor(night.seed, 1, 'night-shift'));
+    await playRoute(page, roomForFloor(night.seed, 1, night.site));
     await button(page, 'Extract').tap();
     const profile = (await save(page)).profile;
-    assert.equal(profile.bestNightShift.floors, 2);
+    assert.equal(profile.bestAtlasShift.floors, 2);
     assert.equal(profile.featured, featured);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Heist Records').tap();
     assert.match(await page.locator('.replay-records').first().textContent(), /2 floors cleared/);
     console.log('Resumption of a version 4 heist, daily replay and rewards, gallery display, and Night Shift extraction verified.');
@@ -473,7 +498,7 @@ async function playManor(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Blackwood Manor').tap();
+    await chooseVenue(page, 'manor');
     await page.locator('#choose-moth').tap();
     const run = (await save(page)).expedition;
     assert.equal(run.site, 'manor');
@@ -496,7 +521,7 @@ async function playManor(browser) {
       }
       await playRoute(page, room);
       assert.equal((await save(page)).expedition.state.alarm, 0);
-      if (floor < 2) await button(page, 'Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     const { expedition, profile } = await save(page);
@@ -504,6 +529,7 @@ async function playManor(browser) {
     assert.equal(profile.escapes, 1);
     assert.equal(profile.collection['The Blackwood Testament'], 1);
     assert.equal(profile.collection['Moonstone Reliquary'], 1);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Collection').tap();
     assert.ok(await button(page, 'Display Moonstone Reliquary').isVisible());
     console.log('Blackwood Manor, save resumption, secret passage, and full-loot extraction verified.');
@@ -529,6 +555,7 @@ async function playTour(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'The Grand Tour').tap();
     assert.equal(await page.locator('.tour-keys .secured').count(), 2);
     assert.equal(await page.locator('[data-tour]').count(), 0);
@@ -545,6 +572,7 @@ async function playTour(browser) {
     assert.match(await page.locator('.hideout-notice').textContent(), /Grand Tour is now open/);
     const startingBank = (await save(page)).profile.bank;
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'The Grand Tour').tap();
     assert.equal(await page.locator('.tour-route li').count(), TOUR_ROUTE.length);
     assert.equal(await page.locator('[data-tour]').count(), 3);
@@ -569,7 +597,7 @@ async function playTour(browser) {
       if (floor < TOUR_ROUTE.length - 1) {
         if (floor === 3) assert.match(await page.locator('#dialog-content').textContent(), /vault relay is sealed/);
         if (floor === 4) assert.match(await page.locator('#dialog-content').textContent(), /Both relics are required/);
-        await button(page, 'Go deeper').tap();
+        await page.getByRole('button', { name: /^Continue to floor / }).tap();
       }
     }
     await button(page, 'Extract').tap();
@@ -578,6 +606,7 @@ async function playTour(browser) {
     assert.deepEqual(final.profile.bestTour, { loot: haul, alarm: 0, turns });
     assert.equal(final.profile.bank, startingBank + haul);
     assert.match(await page.locator('.hideout-notice').textContent(), /Grand Tour complete/);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Heist Records').tap();
     assert.match(await page.locator('.replay-records').filter({ hasText: 'The Grand Tour' }).textContent(), new RegExp(`0 alarm · ${turns} turns`));
     console.log('Version 5 save migration, relic-based unlock, all six Tour floors, and final record verified.');
@@ -595,7 +624,7 @@ async function playCasino(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Royal Casino').tap();
+    await chooseVenue(page, 'casino');
     assert.equal(await button(page, 'Last Call').count(), 0);
     await page.locator('#choose-casino-switch').tap();
     const run = (await save(page)).expedition;
@@ -615,12 +644,12 @@ async function playCasino(browser) {
       assert.match(before, /shutter to [A-E][1-5] (open|closed) next turn/);
       await playRoute(page, room, true);
       assert.equal((await save(page)).expedition.state.alarm, 0);
-      if (floor < 2) await button(page, 'Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     assert.equal((await save(page)).profile.collection['The Night Dividend'], 1);
     assert.match(await page.locator('.hideout-notice').textContent(), /Last Call is now open/);
-    await button(page, 'Royal Casino').tap();
+    await chooseVenue(page, 'casino');
     await button(page, 'Last Call').tap();
     await button(page, 'Start Last Call').tap();
     assert.equal(await page.locator('#alarm').getAttribute('aria-valuemax'), '2');
@@ -632,6 +661,7 @@ async function playCasino(browser) {
     await button(page, 'Extract').tap();
     const turns = cleanRoute(room).length;
     assert.equal((await save(page)).profile.bestLastCall, turns);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Heist Records').tap();
     assert.match(await page.locator('.replay-records').filter({ hasText: 'Last Call' }).textContent(), new RegExp(`${turns} turns`));
     console.log('Royal Casino touchscreen route, shutter announcements, resumption, and Last Call verified.');
@@ -649,7 +679,7 @@ async function playPalace(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Palace of Masks').tap();
+    await chooseVenue(page, 'palace');
     await page.locator('#choose-palace-ghost').tap();
     const run = (await save(page)).expedition;
     assert.equal(run.site, 'palace');
@@ -671,7 +701,7 @@ async function playPalace(browser) {
       } : undefined);
       if (floor === 2) assert.ok(verifiedReload);
       assert.equal((await save(page)).expedition.state.alarm, 0);
-      if (floor < 2) await button(page, 'Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     assert.equal((await save(page)).profile.collection['The Midnight Masque'], 1);
@@ -690,7 +720,7 @@ async function playMeridian(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    await button(page, 'Meridian Terminal').tap();
+    await chooseVenue(page, 'meridian');
     await page.locator('#choose-meridian-switch').tap();
     const run = (await save(page)).expedition;
     assert.equal(run.site, 'meridian');
@@ -717,12 +747,13 @@ async function playMeridian(browser) {
       }
       await playRoute(page, room, true);
       assert.equal((await save(page)).expedition.state.alarm, 0);
-      if (floor < 2) await button(page, 'Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button(page, 'Extract').tap();
     const { profile } = await save(page);
     assert.equal(profile.collection['The Midnight Chronometer'], 1);
     assert.equal(profile.collection['The Platinum Rail'], 1);
+    await openHideoutGroup(page, 'Collection & records');
     await button(page, 'Collection').tap();
     await button(page, 'Display The Midnight Chronometer').waitFor();
     console.log('Meridian touchscreen route, moving searchlight forecast, reload, and vault relic collection verified.');
@@ -741,7 +772,7 @@ async function playObservatory(browser) {
       .evaluateAll(tiles => tiles.map(tile => Number(tile.dataset.tile)));
     await page.goto(url);
     await button('Hideout').tap();
-    await button('Aster Observatory').tap();
+    await chooseVenue(page, 'observatory');
     await page.locator('#choose-observatory-moth').tap();
     const run = (await save()).expedition;
     assert.equal(run.site, 'observatory');
@@ -772,12 +803,13 @@ async function playObservatory(browser) {
       }
       await playRoute(page, room, true);
       assert.equal((await save()).expedition.state.alarm, 0);
-      if (floor < 2) await button('Go deeper').tap();
+      if (floor < 2) await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
     await button('Extract').tap();
     const { profile } = await save();
     assert.equal(profile.collection['The Aster Sphere'], 1);
     assert.equal(profile.collection['Crown of the Zenith'], 1);
+    await openHideoutGroup(page, 'Collection & records');
     await button('Collection').tap();
     await button('Display The Aster Sphere').waitFor();
     console.log('Observatory touchscreen route, pressure forecast, reload, and vault relic collection verified.');
@@ -797,7 +829,7 @@ async function playNocturne(browser) {
         .map(label => [Number(tile.dataset.tile), label])));
     await page.goto(url);
     await button('Hideout').tap();
-    await button('The Nocturne').tap();
+    await chooseVenue(page, 'nocturne');
     await page.locator('#choose-nocturne-ghost').tap();
     const run = (await save()).expedition;
     assert.equal(run.site, 'nocturne');
@@ -824,13 +856,14 @@ async function playNocturne(browser) {
         await page.reload();
         await button('Extract').waitFor();
         assert.deepEqual(await openCrossings(), after);
-      } else await button('Go deeper').tap();
+      } else await page.getByRole('button', { name: /^Continue to floor / }).tap();
     }
 
     await button('Extract').tap();
     const { profile } = await save();
     assert.equal(profile.collection['The Crown of Tides'], 1);
     assert.equal(profile.collection['The Silver Sextant'], 1);
+    await openHideoutGroup(page, 'Collection & records');
     await button('Collection').tap();
     await button('Display The Crown of Tides').waitFor();
     console.log('Nocturne touchscreen route, reversed gangways, reload, and vault relic collection verified.');
@@ -852,6 +885,11 @@ async function playAtlas(browser) {
     }, Object.fromEntries(ATLAS.slice(1).map(({ relic }) => [relic.name, 1])));
     await page.goto(url);
     await button('Hideout').tap();
+    assert.ok(await button('Continue campaign').evaluate(el => el.classList.contains('primary')));
+    assert.equal(await button('Night Shift').count(), 0);
+    assert.equal(await button('Room Records').count(), 0);
+    await openHideoutGroup(page, 'Other modes');
+    assert.ok(await button('Night Shift').isVisible());
     await button('Heist Atlas · 7/8').tap();
     await page.getByRole('heading', { name: 'Heist Atlas' }).waitFor();
     assert.equal(await page.locator('.atlas-stop').count(), 8);
@@ -862,9 +900,14 @@ async function playAtlas(browser) {
     const bounds = await lead.boundingBox();
     assert.ok(bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= 320);
     await lead.tap();
+    await page.locator('#choose-museum-ghost').tap();
     let run = (await saved()).expedition;
     const room = roomForFloor(run.seed, run.floor, run.site);
     await playRoute(page, room, true);
+    const next = button('Continue to floor 2');
+    assert.ok(await next.evaluate(element => element.classList.contains('primary') && element === document.activeElement));
+    const action = await next.boundingBox();
+    assert.ok(action.height >= 44 && action.y + action.height <= 568);
     await button('Extract').tap();
     await page.getByRole('status').filter({ hasText: 'The Midnight Circuit is now open' }).waitFor();
     await button('Heist Atlas · 8/8').tap();
@@ -904,7 +947,7 @@ async function playShiftCheckpoint(browser) {
     }, { ...initial, expedition: exit(legacy) });
     const page = await context.newPage();
     await openHeist(page);
-    await button(page, 'Go deeper').tap();
+    await page.getByRole('button', { name: /^Continue to floor / }).tap();
     const continued = (await save(page)).expedition;
     assert.equal(continued.site, 'endless');
     assert.equal(continued.floor, 1);
@@ -923,7 +966,7 @@ async function playShiftCheckpoint(browser) {
     await page.getByText('Resupply stop', { exact: true }).waitFor();
     assert.equal(await page.getByRole('radio').count(), 3);
     await page.getByRole('radio', { name: 'Refill Softstep' }).tap();
-    await button(page, 'Go deeper').tap();
+    await page.getByRole('button', { name: /^Continue to floor / }).tap();
     const resupplied = (await save(page)).expedition;
     assert.equal(resupplied.floor, 5);
     assert.equal(resupplied.state.alarm, 4);
@@ -950,8 +993,12 @@ async function playTrialContracts(browser) {
     const page = await context.newPage();
     await openHeist(page);
     await button(page, 'Hideout').tap();
-    assert.equal(await button(page, 'Museum as the Forger').count(), 0);
+    await chooseVenue(page, 'museum');
+    assert.equal(await page.locator('#choose-forger').count(), 0);
+    await button(page, 'Back to Heist Atlas').tap();
+    await button(page, 'Back to Hideout').tap();
     for (const id of TRIAL_SITES) {
+      await openHideoutGroup(page, 'Other modes');
       await button(page, 'Contract Board').tap();
       await page.locator(`[data-trial="${id}"]`).tap();
       const { room } = TRIALS[id];
@@ -982,15 +1029,18 @@ async function playTrialContracts(browser) {
     }
     assert.equal((await save(page)).profile.collection['The ARGUS Core'], 1);
     assert.equal((await save(page)).profile.collection['The Ivory Mask'], 1);
-    assert.ok(await button(page, 'Museum as the Forger').isVisible());
+
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Contract Board').tap();
     assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
     await page.reload();
     await button(page, 'Hideout').tap();
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Contract Board').tap();
     assert.equal(await page.locator('.trial-record').count(), TRIAL_SITES.length);
     await button(page, 'Back to Hideout').tap();
-    await button(page, 'Museum as the Forger').tap();
+    await chooseVenue(page, 'museum');
+    await page.locator('#choose-forger').tap();
     assert.equal((await save(page)).expedition.operative, 'forger');
     await button(page, 'Gear').tap();
     assert.equal(await page.locator('[data-gadget="replica"]').isEnabled(), false);
@@ -1009,7 +1059,7 @@ async function playDailyPassage(browser) {
   });
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
-  const legacy = startDailyExpedition('2026-12-16', 'daily');
+  const legacy = startDailyExpedition('2026-12-16', 'daily-circuit');
   const profile = { bank: 1000, escapes: 1, collection: {}, dailyBests: { '2026-12-15': 30 } };
   try {
     await context.addInitScript(snapshot => {
@@ -1019,14 +1069,16 @@ async function playDailyPassage(browser) {
       settings: { sound: false, music: false, motion: false },
     });
     const page = await context.newPage();
-    await page.clock.setFixedTime(new Date('2026-12-17T00:01:00Z'));
+    await page.clock.setFixedTime(new Date('2026-12-23T00:01:00Z'));
     await openHeist(page);
-    assert.equal(await page.locator('#room-title').textContent(), roomForFloor(legacy.seed, 0, 'daily').name);
+    assert.equal(await page.locator('#room-title').textContent(), roomForFloor(legacy.seed, 0, legacy.site).name);
     await button(page, 'Hideout').tap();
     assert.match(await page.locator('#dialog-content').textContent(), /Daily Heist · 2026-12-16 saved/);
+    await openHideoutGroup(page, 'Expedition options');
     await button(page, 'Abandon expedition').tap();
     await button(page, 'Abandon').tap();
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Daily Heist').tap();
     assert.match(await page.locator('.daily-briefing').textContent(), /Blackwood Manor/);
     await button(page, 'Start daily heist').tap();
@@ -1039,10 +1091,11 @@ async function playDailyPassage(browser) {
     const after = await saved(page);
     assert.ok(after.profile.bank > profile.bank);
     assert.deepEqual(after.profile.dailyBests, profile.dailyBests);
-    assert.ok(after.profile.dailyCircuitBests['2026-12-17']);
+    assert.ok(after.profile.dailyAtlasBests['2026-12-23']);
 
+    await openHideoutGroup(page, 'Other modes');
     await button(page, 'Daily Heist').tap();
-    await page.clock.setFixedTime(new Date('2026-12-18T00:00:00Z'));
+    await page.clock.setFixedTime(new Date('2026-12-24T00:00:00Z'));
     await button(page, 'Replay daily heist').tap();
     assert.match(await page.locator('.daily-briefing').textContent(), /Royal Casino/);
     assert.equal((await saved(page)).expedition, undefined);
@@ -1119,12 +1172,12 @@ async function playTitleAndAudio(browser) {
     await page.locator('#musicVolume').press('Home');
     await page.locator('#effectsVolume').press('End');
     await page.getByRole('button', { name: 'Close', exact: true }).tap();
-    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await page.getByRole('button', { name: 'Start campaign', exact: true }).tap();
     await page.getByRole('button', { name: 'Wait a turn', exact: true }).tap();
     await page.getByRole('button', { name: 'Title screen', exact: true }).tap();
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue campaign', exact: true }).waitFor();
     await page.reload();
-    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByRole('button', { name: 'Continue campaign', exact: true }).tap();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
     assert.equal(await page.locator('#musicVolume').inputValue(), '0');
@@ -1189,7 +1242,7 @@ async function playBackups(browser) {
     const restored = page.waitForEvent('load');
     await button('Replace save').tap();
     await restored;
-    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByRole('button', { name: 'Continue campaign', exact: true }).tap();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     assert.deepEqual(await saved(), first);
 
@@ -1205,7 +1258,7 @@ async function playBackups(browser) {
     const reset = page.waitForEvent('load');
     await button('Reset progress').tap();
     await reset;
-    await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Start campaign', exact: true }).waitFor();
     const snapshot = await saved();
     assert.deepEqual(snapshot.profile, { bank: 0, escapes: 0, collection: {} });
     assert.deepEqual(snapshot.records, {});
@@ -1242,7 +1295,7 @@ async function playTutorial(browser) {
     await panel.getByText('Training complete', { exact: true }).waitFor();
     await tile('Done').tap();
     assert.equal(await saved(), before, 'practice must not modify the active heist');
-    await page.getByRole('button', { name: 'Continue', exact: true }).tap();
+    await page.getByRole('button', { name: 'Continue campaign', exact: true }).tap();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Field guide', exact: true }).tap();
     await panel.getByRole('button', { name: 'Play tutorial', exact: true }).tap();
@@ -1264,7 +1317,7 @@ async function playUpdate(browser) {
     await idleUpdate.tap();
     await page.getByText('MIDNIGHT is up to date.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
-    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await page.getByRole('button', { name: 'Start campaign', exact: true }).tap();
     await page.getByRole('button', { name: 'Wait a turn', exact: true }).click();
     await page.getByText('Turn 01', { exact: true }).waitFor();
     const other = await context.newPage();

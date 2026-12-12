@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 — Clear routes through Midnight
+
+- The title and Hideout identify the campaign or expedition to resume. Choose a venue in Heist Atlas. Challenges and records have separate sections.
+- A cleared room names the next room or floor on its main button. Extraction remains available at every service exit.
+- Daily Heist and Night Shift now visit all eight venues. Earlier runs and records retain their original routes.
+
 ## 0.22.0 — Heist Atlas
 
 - The Hideout tracks eight signature relics and opens each venue directly from the Atlas. Existing collections count.

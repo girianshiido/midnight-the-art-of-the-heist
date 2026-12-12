@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collected } from '../src/core/engine.ts';
 import {
-  canDescend, cleanEscapeExists, dailySeed, dailyVenue, dayKey, descend, floorLabel, floorsFor,
+  CURRENT_DAILY, CURRENT_SHIFT, SHIFT_ROUTE, canDescend, cleanEscapeExists, dailySeed, dailyVenue, dayKey, descend, floorLabel, floorsFor,
   priorHaul, roomForFloor, secureExpedition, shiftServices, startDailyExpedition, startExpedition, validDay,
 } from '../src/core/expedition.ts';
+
+import { exportBackup, importBackup, newSave } from '../src/persistence/save.ts';
 
 const empty = { bank: 0, escapes: 0, collection: {} };
 
@@ -53,14 +55,14 @@ test('a daily retry can improve the turn record, while only the first clear pays
   assert.ok(first.bank > 0);
   assert.equal(improved.bank, first.bank);
   assert.deepEqual(improved.collection, first.collection);
-  assert.equal(improved.dailyCircuitBests[run.day], 16);
-  assert.equal(slower.dailyCircuitBests[run.day], 16);
+  assert.equal(improved.dailyAtlasBests[run.day], 16);
+  assert.equal(slower.dailyAtlasBests[run.day], 16);
   assert.equal(canDescend(cleared(run)), false);
   const next = startDailyExpedition('2026-12-09');
   const following = secureExpedition(slower, cleared(next));
   assert.ok(following.bank > first.bank);
-  assert.equal(following.dailyCircuitBests[run.day], 16);
-  assert.equal(following.dailyCircuitBests[next.day], 20);
+  assert.equal(following.dailyAtlasBests[run.day], 16);
+  assert.equal(following.dailyAtlasBests[next.day], 20);
 });
 
 test('the original Night Shift alternates sites and carries alarm, kit and escrow past the first circuit', () => {
@@ -177,10 +179,10 @@ test('the expanded daily calendar alternates tiers without repeating a site in a
   const block = new Set();
   for (let offset = 0; offset < 100; offset++) {
     const day = dayKey(new Date(Date.UTC(2026, 11, 9 + offset)));
-    const run = startDailyExpedition(day);
+    const run = startDailyExpedition(day, 'daily-circuit');
     assert.equal(run.site, 'daily-circuit');
     assert.equal(run.seed, dailySeed(day, run.site));
-    block.add(dailyVenue(run.seed));
+    block.add(dailyVenue(run.seed, run.site));
     assert.equal(block.size, offset % 5 + 1);
     if (offset % 5 === 4) block.clear();
     const room = roomForFloor(run.seed, 0, run.site);
@@ -195,20 +197,89 @@ test('the expanded daily calendar alternates tiers without repeating a site in a
   }
 });
 
-test('each daily date pays once across both calendars while keeping their records distinct', () => {
+test('a date pays once across all three daily calendars in either direction', () => {
   const day = '2026-12-09';
-  const original = startDailyExpedition(day, 'daily');
-  const current = startDailyExpedition(day);
-  assert.notEqual(current.seed, original.seed);
-  const oldFirst = secureExpedition(empty, cleared(original, 20));
-  const twoRecords = secureExpedition(oldFirst, cleared(current, 22));
-  assert.deepEqual(twoRecords.dailyBests, { [day]: 20 });
-  assert.deepEqual(twoRecords.dailyCircuitBests, { [day]: 22 });
-  assert.equal(twoRecords.bank, oldFirst.bank);
-  assert.deepEqual(twoRecords.collection, oldFirst.collection);
-  const newFirst = secureExpedition(empty, cleared(current, 22));
-  const lateLegacy = secureExpedition(newFirst, cleared(original, 18));
-  assert.equal(lateLegacy.bank, newFirst.bank);
-  assert.deepEqual(lateLegacy.collection, newFirst.collection);
-  assert.deepEqual(lateLegacy.dailyBests, { [day]: 18 });
+  const calendars = ['daily', 'daily-circuit', CURRENT_DAILY];
+  const keys = ['dailyBests', 'dailyCircuitBests', 'dailyAtlasBests'];
+  for (const [first, calendar] of calendars.entries()) {
+    const initial = secureExpedition(empty, cleared(startDailyExpedition(day, calendar), 30));
+    const profile = calendars.reduce((previous, site, i) =>
+      secureExpedition(previous, cleared(startDailyExpedition(day, site), 20 + i)), initial);
+    assert.ok(initial.bank > 0);
+    assert.equal(profile.bank, initial.bank, keys[first]);
+    assert.deepEqual(profile.collection, initial.collection);
+    for (const [i, key] of keys.entries()) assert.deepEqual(profile[key], { [day]: 20 + i });
+    assert.deepEqual(importBackup(exportBackup({ ...newSave(), profile })).profile, profile);
+  }
+});
+
+test('the new daily rotation visits all eight venues and alternates their advanced floors', () => {
+  const seen = new Set();
+  for (let offset = 0; offset < 112; offset++) {
+    const day = dayKey(new Date(Date.UTC(2026, 11, 1 + offset)));
+    const run = startDailyExpedition(day);
+    assert.equal(run.site, CURRENT_DAILY);
+    assert.equal(run.seed, dailySeed(day, run.site));
+    seen.add(dailyVenue(run.seed));
+    assert.equal(seen.size, offset % 8 + 1);
+    if (offset % 8 === 7) seen.clear();
+    const room = roomForFloor(run.seed, 0, run.site);
+    assert.equal(room.allLoot, true);
+    assert.equal(room.relay, undefined);
+    assert.equal(room.alarmLimit, 2);
+    assert.ok(cleanEscapeExists(room), day + ' ' + room.name);
+    assert.ok(Object.values(run.state.kit.charges).every(charge => charge === 0));
+  }
+  for (const [day, middle, vault] of [
+    ['2026-12-02', 'meridian-platform', 'meridian-vault'],
+    ['2026-12-03', 'aster-sidereal', 'aster-orrery'],
+    ['2026-12-04', 'nocturne-ballroom', 'nocturne-vault'],
+  ]) {
+    const seed = dailySeed(day, CURRENT_DAILY);
+    assert.equal(roomForFloor(seed, 0, CURRENT_DAILY).id, middle);
+    assert.equal(roomForFloor(seed + 8, 0, CURRENT_DAILY).id, vault);
+  }
+});
+
+test('the current Shift visits every venue and requires full loot from the third circuit', () => {
+  for (let i = 0; i < 16; i++) {
+    const seed = Math.imul(i, 0x9e3779b9) >>> 0;
+    for (let floor = 0; floor < 40; floor++) {
+      const room = roomForFloor(seed, floor, CURRENT_SHIFT);
+      const slot = floor % SHIFT_ROUTE.length;
+      const lap = Math.floor(floor / SHIFT_ROUTE.length);
+      const expected = roomForFloor((seed ^ Math.imul(floor + 1, 0x7feb352d)) >>> 0,
+        Math.min(2, lap), SHIFT_ROUTE[slot]);
+      assert.equal(room.id, expected.id);
+      assert.equal(Boolean(room.allLoot), Boolean(expected.allLoot || lap >= 2));
+      assert.ok(cleanEscapeExists(room), room.name);
+    }
+  }
+});
+
+test('the four-floor resupply and eight-venue record coexist with older saves', () => {
+  const old = startExpedition(26, 'night-shift', 'moth');
+  const oldDay = startDailyExpedition('2026-12-09', 'daily-circuit');
+  let run = startExpedition(26, CURRENT_SHIFT, 'moth');
+  run.state.alarm = 4;
+  run.state.kit.charges.softstep = 0;
+  for (let floor = 0; floor < 4; floor++) {
+    const result = cleared(run);
+    assert.deepEqual(shiftServices(result), floor === 3 ? ['alarm', 'softstep'] : []);
+    if (floor === 3) break;
+    run = descend(result);
+  }
+  const exit = cleared(run);
+  const refilled = descend(exit, undefined, 'softstep');
+  assert.equal(refilled.floor, 4);
+  assert.equal(refilled.state.kit.charges.softstep, 1);
+  assert.equal(refilled.state.alarm, 4);
+  const oldRecord = { floors: 12, loot: 55000 };
+  const profile = secureExpedition({ ...empty, bestNightShift: oldRecord }, exit);
+  assert.deepEqual(profile.bestNightShift, oldRecord);
+  assert.deepEqual(profile.bestAtlasShift, { floors: 4, loot: profile.bank });
+  for (const expedition of [old, oldDay, refilled]) {
+    const snapshot = { ...newSave(), profile, expedition, mode: 'expedition' };
+    assert.deepEqual(importBackup(exportBackup(snapshot)), snapshot);
+  }
 });

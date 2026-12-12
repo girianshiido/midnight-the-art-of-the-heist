@@ -4,7 +4,7 @@ A turn-based stealth game across the Imperial Museum, Helix Bank, Blackwood Mano
 
 ## Play
 
-**Play** enters the Imperial Museum. **Continue** resumes the current heist, and **Hideout** opens expeditions and records. Select the wordmark during a heist to return to the title.
+**Start campaign** enters the Imperial Museum. **Continue campaign** and **Resume expedition** return to the indicated progress. In the **Hideout**, choose a venue from **Heist Atlas**, find optional challenges in **Other modes**, or browse **Collection & records**. Select the wordmark during a heist to return to the title.
 
 Select **Tutorial** on the title screen or **Play tutorial** in the field guide to practise five turns in a separate gallery. Read the patrol, wait for a sightline to clear, take the diamond, and leave through the exit. A detection shows how the alarm works and offers a rewind for that step.
 
@@ -30,7 +30,7 @@ The field guide has separate **Music volume** and **Sound effects volume** contr
 
 ## Expeditions
 
-Open **Hideout** to start a three-floor expedition or resume a suspended one. Extract at a service exit to secure the entire haul, or go deeper with the alarm and charges you have left. Capture costs the unsecured haul. The relics you have extracted remain in **Collection**.
+Open **Hideout → Heist Atlas** to choose a three-floor expedition. Use **Resume expedition** to return to a suspended run. At the service exit, **Continue to floor …** names the next stage. Choose **Extract** to bank your haul and return to the Hideout. Capture costs the unsecured haul. The relics you have extracted remain in **Collection**.
 
 Use **Gear** to deploy Smoke Veil, Clockwork Decoy, or Blink. Each has one charge per expedition. **Room Records** opens the original campaign and its mastery challenges. The save migrates existing room records and settings automatically.
 
@@ -48,13 +48,13 @@ Choose **Blackwood Manor** in the Hideout. Three seeded floors lead from the Lan
 
 ## Daily challenges and Night Shift
 
-**Daily Heist** shares a deterministic floor for the UTC date. The schedule cycles through all five sites, alternating between the intermediate and vault layouts on successive visits. The briefing shows today’s room. Take every relic without detection. Gear and relays are sealed. Mirrors and secret passages remain available through **Gear**.
+**Daily Heist** shares a deterministic floor for the UTC date. The schedule cycles through all eight venues, alternating between the intermediate and vault layouts on successive visits. The briefing shows today’s room. Take every relic without detection. Gear and relays are sealed. Mirrors and secret passages remain available through **Gear**.
 
-The first extraction per date banks the haul. Replays improve the time. A started run keeps its original date and layout through midnight and upgrades. **Heist Records** keeps the original daily times alongside the new calendar.
+The first extraction per date banks the haul. Replays improve the time. A started run keeps its original date and layout through midnight and upgrades. **Heist Records** keeps the earlier two- and five-venue daily records.
 
-**Night Shift** cycles through the Imperial Museum, Helix Bank, Blackwood Manor, Royal Casino, and the Palace of Masks. Play as the Ghost, Switch, or Moth. Alarm and gadget charges carry between floors. Every fifth exit offers a choice before continuing. Restore one spent charge, lower the alarm by two, or keep the current kit and alarm. From the third circuit, you must take both relics from the palace vault.
+**Night Shift** cycles through all eight venues. Play as the Ghost, Switch, or Moth. Alarm and gadget charges carry between floors. Every fourth exit offers a choice before continuing. Restore one spent charge, lower the alarm by two, or keep the current kit and alarm. From the third circuit, every relic is required on each floor.
 
-Extract to secure the haul and set a record. Depth ranks first, followed by loot at the same depth. **Heist Records** archives scores from the original museum-and-bank route, and saved runs on that route can resume. In **Collection**, select a secured relic to display it in the Hideout.
+Extract to secure the haul and set a record. Depth ranks first, followed by loot at the same depth. **Heist Records** archives scores from the two- and five-venue routes. Saved runs continue on their original itinerary. In **Collection**, select a secured relic to display it in the Hideout.
 
 ## Heist Atlas
 
