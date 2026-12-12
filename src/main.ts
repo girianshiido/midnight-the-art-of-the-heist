@@ -354,10 +354,11 @@ function update(animate: boolean, signal: string, usingPassage = false) {
   });
   if (tiles.includes(previousFocus as HTMLButtonElement)) tiles[state.player].focus({ preventScroll: true });
   const playing = state.status === 'playing';
+  const restartCampaignRoom = !run && state.status === 'captured';
   const primaryLabel = playing ? 'Wait a turn' : run ? state.status === 'captured' ? 'Result' : 'Review exit'
-    : state.status === 'captured' ? 'Try again' : roomIndex < rooms.length - 1 ? 'Next room' : 'Next heist';
+    : restartCampaignRoom ? 'Restart room' : roomIndex < rooms.length - 1 ? 'Next room' : 'Next heist';
   primaryAction.querySelector('span:last-child')!.textContent = primaryLabel;
-  primaryAction.querySelector('.action-icon')!.innerHTML = icon(playing ? 'wait' : primaryLabel === 'Try again' ? 'retry' : 'advance');
+  primaryAction.querySelector('.action-icon')!.innerHTML = icon(playing ? 'wait' : restartCampaignRoom ? 'retry' : 'advance');
   primaryAction.disabled = playing && blinkArmed;
   const gearLabel = run ? blinkArmed ? 'Cancel' : 'Gear' : 'Retry';
   gearButton.disabled = !playing && (Boolean(run) || state.status === 'captured');
@@ -516,7 +517,7 @@ function campaignFollowUp() {
   };
   return {
     label: 'Start museum expedition',
-    detail: 'Campaign complete. In your first expedition, recover the Star of Orsay and choose Extract to bank it in the Heist Atlas.',
+    detail: 'Campaign complete. In the museum expedition, recover the Star of Orsay and choose Extract to bank it in the Heist Atlas.',
     open: () => showVenue('museum'),
   };
 }
