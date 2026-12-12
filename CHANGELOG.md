@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 — A next step after every heist
+
+- The finished campaign points to a museum expedition and explains how to bank the first Atlas relic.
+- Closing a result keeps the next action on the board, including a way to reopen an expedition’s exit choices.
+
 ## 0.23.0 — Clear routes through Midnight
 
 - The title and Hideout identify the campaign or expedition to resume. Choose a venue in Heist Atlas. Challenges and records have separate sections.

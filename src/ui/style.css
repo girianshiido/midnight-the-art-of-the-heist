@@ -684,6 +684,7 @@ dialog.hideout-scene {
 .next-actions, .hideout-entry { display: grid; gap: 8px; }
 .next-actions .action { width: 100%; }
 .dialog-body .extract-hint { margin-top: 6px; font-size: 12px; text-align: center; }
+.dialog-body .campaign-handoff { margin-top: 12px; color: var(--ivory); }
 .hideout-entry { margin-top: 12px; padding: 10px; border: 1px solid var(--line); background: #101823a0; }
 .hideout-entry small { color: var(--muted); font-size: 12px; }
 .hideout-group { margin-top: 8px; border-bottom: 1px solid var(--line); }

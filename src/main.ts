@@ -29,6 +29,7 @@ const icons = {
   close: 'M6 6l12 12M18 6 6 18',
   retry: 'M4 10a8 8 0 1 1 1 7M4 5v5h5',
   wait: 'M6 3h12M6 21h12M7 3v3c0 3 5 4 5 6s-5 3-5 6v3m10-18v3c0 3-5 4-5 6s5 3 5 6v3',
+  advance: 'M4 12h15m-6-6 6 6-6 6',
   rooms: 'M3 5h7v6H3zm11 0h7v6h-7zM3 15h7v5H3zm11 0h7v5h-7z',
   gear: 'M12 2l8 5v10l-8 5-8-5V7z M12 7l4 5-4 5-4-5z',
 };
@@ -62,7 +63,7 @@ const titleProgress = element('title-progress');
 const heist = element('heist');
 let applyUpdate: (() => void) | undefined;
 let checkUpdate: Promise<() => Promise<void>> | undefined;
-const wait = element<HTMLButtonElement>('wait');
+const primaryAction = element<HTMLButtonElement>('wait');
 const gearButton = element<HTMLButtonElement>('restart');
 const board = new Board(element<HTMLCanvasElement>('board'));
 const alarm = element('alarm');
@@ -85,7 +86,6 @@ help.innerHTML = icon('help');
 installApp.insertAdjacentHTML('afterbegin', icon('install'));
 updateApp.insertAdjacentHTML('afterbegin', icon('update'));
 element('close').innerHTML = icon('close');
-element('wait').querySelector('.action-icon')!.innerHTML = icon('wait');
 element('rooms').querySelector('.action-icon')!.innerHTML = icon('rooms');
 
 function syncSaveState() {
@@ -353,8 +353,14 @@ function update(animate: boolean, signal: string, usingPassage = false) {
     button.tabIndex = tile === state.player ? 0 : -1;
   });
   if (tiles.includes(previousFocus as HTMLButtonElement)) tiles[state.player].focus({ preventScroll: true });
-  wait.disabled = state.status !== 'playing' || blinkArmed;
-  const gearLabel = run ? state.status !== 'playing' ? 'Result' : blinkArmed ? 'Cancel' : 'Gear' : 'Retry';
+  const playing = state.status === 'playing';
+  const primaryLabel = playing ? 'Wait a turn' : run ? state.status === 'captured' ? 'Result' : 'Review exit'
+    : state.status === 'captured' ? 'Try again' : roomIndex < rooms.length - 1 ? 'Next room' : 'Next heist';
+  primaryAction.querySelector('span:last-child')!.textContent = primaryLabel;
+  primaryAction.querySelector('.action-icon')!.innerHTML = icon(playing ? 'wait' : primaryLabel === 'Try again' ? 'retry' : 'advance');
+  primaryAction.disabled = playing && blinkArmed;
+  const gearLabel = run ? blinkArmed ? 'Cancel' : 'Gear' : 'Retry';
+  gearButton.disabled = !playing && (Boolean(run) || state.status === 'captured');
   gearButton.querySelector('span:last-child')!.textContent = gearLabel;
   gearButton.querySelector('.action-icon')!.innerHTML = icon(run ? blinkArmed ? 'close' : 'gear' : 'retry');
   gearButton.toggleAttribute('data-armed', blinkArmed);
@@ -436,6 +442,7 @@ function showDialog(content: string, inHideout = false) {
 }
 
 function showResult() {
+  window.clearTimeout(resultTimer);
   const run = activeRun();
   if (run) {
     const next = canDescend(run) ? roomForFloor(run.seed, run.floor + 1, run.site) : undefined;
@@ -474,6 +481,7 @@ function showResult() {
   const won = state.status === 'escaped';
   const score = verdict(room, state);
   const finalRoom = roomIndex === rooms.length - 1;
+  const followUp = won && finalRoom ? campaignFollowUp() : undefined;
   const marks = [
     { earned: state.alarm === 0, label: 'Never spotted' },
     { earned: collected(room, state).length === room.treasures.length, label: 'Every treasure recovered' },
@@ -481,15 +489,42 @@ function showResult() {
   ];
   showDialog(`<p class="eyebrow">${room.name}</p>
     <h2 id="dialog-title">${won ? (finalRoom ? 'The museum is yours' : state.alarm ? 'Out with the loot' : 'Clean getaway') : 'Caught after midnight'}</h2>
-    <p>${won ? `${number.format(score.loot)} secured in ${score.turns} turns.`
+    <p>${won ? `${number.format(score.loot)} recovered in ${score.turns} turns.`
       : state.reason === 'collision' ? 'You ended a turn on the guard’s tile. This room’s loot was lost.' : 'The alarm reached eight. This room’s loot was lost.'}</p>
     ${won ? `<ul class="result-marks">${marks.map(mark => `<li class="${mark.earned ? 'earned' : ''}"><span aria-hidden="true">${mark.earned ? '◆' : '◇'}</span> ${mark.label}</li>`).join('')}</ul>` : ''}
+    ${followUp ? `<p class="campaign-handoff">${followUp.detail}</p>` : ''}
     <div class="dialog-actions next-actions">
-      ${won ? `<button class="action primary" id="advance" type="button" autofocus>${finalRoom ? 'Room Records' : `Next room · ${rooms[roomIndex + 1].name}`}</button>` : ''}
-      <button class="action ${won ? 'subtle' : 'primary'}" id="replay" type="button" ${won ? '' : 'autofocus'}>${won ? 'Replay room' : 'Try again'}</button>
+      ${won ? `<button class="action primary" id="advance" type="button" autofocus>${followUp?.label ?? `Next room · ${rooms[roomIndex + 1].name}`}</button>` : ''}
+      ${followUp ? '<button class="action subtle" id="campaign-records" type="button">Room Records</button>'
+        : `<button class="action ${won ? 'subtle' : 'primary'}" id="replay" type="button" ${won ? '' : 'autofocus'}>${won ? 'Replay room' : 'Try again'}</button>`}
     </div>`);
-  element('replay').addEventListener('click', () => setRoom(roomIndex));
-  element('advance')?.addEventListener('click', () => finalRoom ? roomSelect() : setRoom(roomIndex + 1));
+  element('replay')?.addEventListener('click', () => setRoom(roomIndex));
+  element('advance')?.addEventListener('click', continueCampaign);
+  element('campaign-records')?.addEventListener('click', roomSelect);
+}
+
+function campaignFollowUp() {
+  if (save.expedition) return {
+    label: 'Resume saved expedition',
+    detail: 'Campaign complete. Your expedition is still saved in the Hideout.',
+    open: () => enterExpedition(),
+  };
+  if (save.profile.collection[ATLAS[0].relic.name]) return {
+    label: 'Open Heist Atlas',
+    detail: 'Campaign complete. Follow another signature relic in the Heist Atlas or revisit a favourite venue.',
+    open: showAtlas,
+  };
+  return {
+    label: 'Start museum expedition',
+    detail: 'Campaign complete. In your first expedition, recover the Star of Orsay and choose Extract to bank it in the Heist Atlas.',
+    open: () => showVenue('museum'),
+  };
+}
+
+function continueCampaign() {
+  window.clearTimeout(resultTimer);
+  if (roomIndex < rooms.length - 1) setRoom(roomIndex + 1);
+  else campaignFollowUp().open();
 }
 
 function confirmRestart() {
@@ -907,7 +942,12 @@ home.addEventListener('click', () => {
 help.addEventListener('click', guide);
 element('rooms').addEventListener('click', () => showHideout());
 gearButton.addEventListener('click', toggleGear);
-wait.addEventListener('click', () => act({ type: 'wait' }));
+primaryAction.addEventListener('click', () => {
+  if (state.status === 'playing') act({ type: 'wait' });
+  else if (activeRun()) showResult();
+  else if (state.status === 'escaped') continueCampaign();
+  else setRoom(roomIndex);
+});
 sound.addEventListener('click', () => {
   save.settings.sound = !save.settings.sound;
   refreshAudio();
@@ -916,7 +956,8 @@ sound.addEventListener('click', () => {
   saveNow();
 });
 dialog.addEventListener('close', () => {
-  if (tileFocusAfterDialog) tiles[state.player].focus({ preventScroll: true });
+  if (!heist.hidden && !dialog.open && state.status !== 'playing') primaryAction.focus({ preventScroll: true });
+  else if (tileFocusAfterDialog) tiles[state.player].focus({ preventScroll: true });
   tileFocusAfterDialog = false;
 });
 document.addEventListener('pointerdown', refreshAudio, { once: true });

@@ -12,7 +12,7 @@ Move to an orthogonally adjacent tile. Tap the board or use the arrow keys, WASD
 
 Pick up the prime target and reach the service exit. Bonus treasures raise the value of the haul. The dashed square previews the guard’s next position, the arrows show facing, and stripes show the guard’s next sightline. Pillars block both movement and sight. Ending a turn on the guard’s tile ends the attempt. Each sighting adds two points to the eight-point alarm.
 
-Escape to unlock the next room. Each room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
+Escape to unlock the next room. If you close the result, the main board button still takes you to the next room. After the campaign, start a museum expedition and extract with the Star of Orsay to add it to the Atlas. Each campaign room awards up to three mastery marks for avoiding detection, collecting every treasure, and meeting its turn limit. Active attempts, room records, and settings are saved in the current browser.
 
 ## Install and update
 

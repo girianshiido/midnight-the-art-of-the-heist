@@ -161,7 +161,12 @@ async function play(browser) {
       }
       await page.getByRole('dialog').waitFor();
       assert.equal(await page.locator('.result-marks .earned').count(), 3);
-      if (index < rooms.length - 1) await page.getByRole('button', { name: `Next room · ${rooms[index + 1].name}`, exact: true }).tap();
+      if (index === 0) {
+        await page.getByRole('button', { name: 'Close', exact: true }).tap();
+        await page.getByRole('button', { name: 'Next room', exact: true }).tap();
+      } else if (index < rooms.length - 1) {
+        await page.getByRole('button', { name: `Next room · ${rooms[index + 1].name}`, exact: true }).tap();
+      }
     }
     await page.getByRole('button', { name: 'Room Records' }).tap();
     assert.equal(await page.locator('.room-list button:enabled').count(), 5);
@@ -922,6 +927,51 @@ async function playAtlas(browser) {
   } finally { await context.close(); }
 }
 
+async function playCampaignHandoff(browser) {
+  const context = await browser.newContext({ ...iphone, viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const button = name => page.getByRole('button', { name, exact: true });
+    const loadSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('midnight:imperial-museum')));
+    const final = rooms.at(-1);
+    const records = Object.fromEntries(rooms.map(room => [room.id, { loot: 1000, medals: 3, turns: room.par }]));
+    await page.addInitScript(snapshot => {
+      if (!localStorage.getItem('midnight:imperial-museum')) localStorage.setItem('midnight:imperial-museum', JSON.stringify(snapshot));
+    }, {
+      version: 12, mode: 'campaign', roomId: final.id, records,
+      profile: { bank: 0, escapes: 0, collection: {} },
+      state: { player: final.exit, turn: final.par, alarm: 0, carried: 2 ** final.treasures.length - 1, status: 'escaped', reason: null },
+    });
+    await openHeist(page);
+    const result = page.getByRole('dialog');
+    await result.getByText(/Campaign complete.*Star of Orsay.*Extract/).waitFor();
+    assert.ok(await button('Start museum expedition').evaluate(element => element === document.activeElement));
+    await button('Close').tap();
+    const next = button('Next heist');
+    const bounds = await next.boundingBox();
+    assert.ok(bounds.height >= 44 && bounds.y + bounds.height <= 568);
+    await next.tap();
+    await page.locator('#choose-museum-ghost').tap();
+    const run = (await loadSave()).expedition;
+    assert.equal(run.site, 'museum');
+    assert.deepEqual((await loadSave()).records, records);
+    const first = roomForFloor(run.seed, 0, run.site);
+    await playRoute(page, first, true);
+    await button('Close').tap();
+    await button('Review exit').tap();
+    assert.ok(await button('Continue to floor 2').isVisible());
+    await button('Extract').tap();
+    await button('Heist Atlas · 1/8').waitFor();
+    const saved = await loadSave();
+    assert.deepEqual(saved.records, records);
+    assert.equal(saved.profile.collection['Star of Orsay'], 1);
+    await button('Continue campaign').tap();
+    await button('Open Heist Atlas').tap();
+    assert.ok(await page.locator('[data-atlas-site="museum"] .secured').isVisible());
+    console.log('The campaign hands off to the first expedition, and closing either result keeps the next action available.');
+  } finally { await context.close(); }
+}
+
 async function playShiftCheckpoint(browser) {
   const context = await browser.newContext({
     viewport: { width: 375, height: 550 }, deviceScaleFactor: 2, isMobile: true,
@@ -1366,6 +1416,7 @@ try {
     await playObservatory(engine);
     await playNocturne(engine);
     await playAtlas(engine);
+    await playCampaignHandoff(engine);
     await playShiftCheckpoint(engine);
     await playTrialContracts(engine);
     await playDailyPassage(engine);
@@ -1389,6 +1440,7 @@ try {
       await playObservatory(engine);
       await playNocturne(engine);
       await playAtlas(engine);
+      await playCampaignHandoff(engine);
       await playShiftCheckpoint(engine);
       await playTrialContracts(engine);
       await playDailyPassage(engine);
