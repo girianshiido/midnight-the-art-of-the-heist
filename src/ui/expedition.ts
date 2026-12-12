@@ -34,7 +34,7 @@ export function hideoutPanel(profile: Profile, campaign: string, run?: Expeditio
   return `<h2 id="dialog-title">The Hideout</h2>
     ${notice ? `<p class="hideout-notice" role="status">${notice}</p>` : ''}
     <div class="hideout-entry">
-      <strong>${run ? (isDaily(run.site) ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`) : 'Museum campaign'}</strong>
+      <strong>${run ? `${isDaily(run.site) ? floorLabel(run) : `${siteName(run.site)} · ${floorLabel(run)}`} saved` : 'Museum campaign'}</strong>
       ${run ? '' : `<small>${campaign}</small>`}
       <button class="action primary" id="${run ? 'start-expedition' : 'resume-campaign'}" type="button" autofocus>${run ? 'Resume expedition' : 'Continue campaign'}</button>
     </div>
